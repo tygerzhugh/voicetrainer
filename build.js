@@ -25,7 +25,7 @@ function stampSource(text, st) {
 }
 if (require.main !== module) { module.exports = { stamp, stampSource }; return; }
 const st = stamp(gitSha(), new Date());
-for (const [mark, file] of [['/*STYLE*/', 'style.css'], ['/*DSP*/', 'dsp.js'], ['/*SYNTH*/', 'synth.js'], ['/*COACH*/', 'coach.js'], ['/*COACHUI*/', 'coach-ui.js'], ['/*PASSAGE*/', 'passage.js'], ['/*PASSAGEUI*/', 'passage-ui.js'], ['/*APP*/', 'app.js']]) {
+for (const [mark, file] of [['/*STYLE*/', 'style.css'], ['/*DSP*/', 'dsp.js'], ['/*SYNTH*/', 'synth.js'], ['/*COACH*/', 'coach.js'], ['/*COACHUI*/', 'coach-ui.js'], ['/*CLIPSTORE*/', 'clipstore.js'], ['/*GOALVOICE*/', 'goalvoice.js'], ['/*GOALVOICEUI*/', 'goalvoice-ui.js'], ['/*PASSAGE*/', 'passage.js'], ['/*PASSAGEUI*/', 'passage-ui.js'], ['/*APP*/', 'app.js']]) {
   page = page.split(mark).join(stampSource(src(file), st).replace(/<\/script/gi, '<\\/script'));
 }
 for (const [mark, file] of [['/*THEME*/', 'theme.css'], ['/*THEMESWITCH*/', 'theme-switch.js']]) {

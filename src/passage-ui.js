@@ -2,14 +2,14 @@
 // marked to hear again or work on, and a bar to play, loop, keep or ask Claude about whatever is picked. The numbers come
 // from passage.js. Also "Kept clips", the few stretches a person chose to keep. app.js mounts both.
 (function () {
-  const P = window.VTPassage;
+  const P = window.VTPassage, Play = window.VTClipPlay;
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const button = (cls, text, on) => { const b = el('button', cls, text); b.type = 'button'; b.addEventListener('click', on); return b; };
   const HIDE = 'voicecoach.lanes'; // graphs switched off, remembered in this browser
   const hidden = () => { try { return (localStorage.getItem(HIDE) || '').split(',').filter(Boolean); } catch (e) { return []; } };
   const pct = (v) => (v * 100).toFixed(1) + '%';
 
-  // x: { rec, goals (for P.lanes), spots: [{ a, b }] to work on, about (html for the info badge), ask(a, b, quote), keep(a, b, quote, stats) -> Promise<text to show> }
+  // x: { rec, goals (for P.lanes), ref (a goal voice's { pitch, res, breath, hiss }, drawn as a line, or null), spots: [{ a, b }] to work on, about (html for the info badge), ask(a, b, quote), keep(a, b, quote, stats) -> Promise<text to show> }
   // Returns { audio(ctl) }: called once the recording can be played, ctl: { play(a, b, { word(i), end() }), stop() }.
   function mount(host, x) {
     const rows = P.rowsOf(x.rec), all = P.lanes(x.goals).filter(l => rows.some(r => P.valueOf(r, l.key) != null));
@@ -21,7 +21,7 @@
     const head = el('div', 'section-head'), h = el('h4', '', 'Your reading, word by word'); h.insertAdjacentHTML('beforeend', x.about);
     head.append(h);
     const key = el('p', 'small muted pg-key');
-    key.innerHTML = '<span><i class="pg-k on"></i>on your goal</span><span><i class="pg-k off"></i>off it</span><span><i class="pg-k band"></i>goal zone</span><span>empty: nothing to read</span>';
+    key.innerHTML = '<span><i class="pg-k on"></i>on your goal</span><span><i class="pg-k off"></i>off it</span><span><i class="pg-k band"></i>goal zone</span>' + (x.ref ? '<span><i class="pg-k ref"></i>goal voice</span>' : '') + '<span>empty: nothing to read</span>';
     const picks = el('div', 'pg-picks');
     const pick = (cls, title, list) => {
       if (!list.length) return;
@@ -47,6 +47,7 @@
       for (const l of all) {
         const lane = el('span', 'pg-l'), v = P.valueOf(r, l.key); lane.dataset.k = l.key;
         lane.style.setProperty('--lo', pct(l.at(l.band[0]))); lane.style.setProperty('--hi', pct(1 - l.at(l.band[1])));
+        if (x.ref && x.ref[l.key] != null) { lane.classList.add('ref'); lane.style.setProperty('--ref', l.at(x.ref[l.key]).toFixed(3)); }
         if (v != null) { const m = el('i', l.on(v) ? 'on' : 'off'); m.style.setProperty('--at', l.at(v).toFixed(3)); if (l.key === 'res' && r.rough) m.classList.add('rough'); lane.append(m); }
         b.append(lane);
       }
@@ -128,37 +129,17 @@
   // ---- Kept clips: only what someone pressed Keep on, in this browser (IndexedDB), until they delete it ----
   const KEPT_MAX = 30;
   const Kept = {
-    mem: null, db: null, el: null, audio: null, on: null,
-    open() {
-      if (!this.db) this.db = new Promise((res) => {
-        try {
-          const rq = indexedDB.open('voicetrainer-kept', 1);
-          rq.onupgradeneeded = () => rq.result.createObjectStore('k', { keyPath: 'id' });
-          rq.onsuccess = () => res(rq.result); rq.onerror = () => res(null); rq.onblocked = () => res(null);
-        } catch (e) { res(null); }
-      });
-      return this.db;
-    },
-    // runs one request on the store; resolves to its result, or undefined when there's no storage or it failed
-    async run(mode, f) {
-      const db = await this.open(); if (!db) return undefined;
-      return new Promise((res) => { try { const tx = db.transaction('k', mode), rq = f(tx.objectStore('k')); tx.oncomplete = () => res(rq.result === undefined ? null : rq.result); tx.onerror = tx.onabort = () => res(undefined); } catch (e) { res(undefined); } });
-    },
-    async all() { if (!this.mem) this.mem = (await this.run('readonly', s => s.getAll())) || []; return this.mem; },
+    store: window.VTClipStore('voicetrainer-kept'), el: null,
     async add(clip) {
-      const list = await this.all();
-      if (list.length >= KEPT_MAX) return `You have ${KEPT_MAX} kept clips, the most this browser holds. Delete one under Kept clips first.`;
-      list.push(clip);
-      const ok = await this.run('readwrite', s => s.put(clip)); this.render();
-      return ok === undefined ? 'Kept until you close this page: this browser wouldn\'t store it.' : 'Kept. Find it under Kept clips, below your readings.';
+      if ((await this.store.all()).length >= KEPT_MAX) return `You have ${KEPT_MAX} kept clips, the most this browser holds. Delete one under Kept clips first.`;
+      const ok = await this.store.put(clip); this.render();
+      return ok ? 'Kept. Find it under Kept clips, below your readings.' : 'Kept until you close this page: this browser wouldn\'t store it.';
     },
-    async remove(id) { this.stop(); this.mem = (await this.all()).filter(c => c.id !== id); await this.run('readwrite', s => s.delete(id)); this.render(); },
-    stop() { if (this.audio) { this.audio.pause(); URL.revokeObjectURL(this.audio.src); this.audio = null; } if (this.on) { this.on.textContent = '▶ Play'; this.on = null; } },
-    // hooks: { save(blob, name), hush() stops anything else playing }
-    init(box, hooks) { this.el = box; this.hooks = hooks; this.render(); },
+    async remove(id) { Play.stop(); await this.store.remove(id); this.render(); },
+    init(box, save) { this.el = box; this.save = save; this.render(); }, // save(blob, name): downloads a clip
     async render() {
       const box = this.el; if (!box) return;
-      this.stop(); const list = (await this.all()).slice().sort((a, b) => (a.at < b.at ? 1 : -1));
+      const list = (await this.store.all()).slice().sort((a, b) => (a.at < b.at ? 1 : -1));
       box.hidden = !list.length; if (!list.length) { box.textContent = ''; return; }
       const head = el('div', 'section-head'); head.append(el('h3', '', 'Kept clips'), el('span', 'small muted', 'Only in this browser'));
       const ul = el('ul', 'fs-list');
@@ -166,16 +147,9 @@
         const li = el('li', 'fs-item'), t = el('div', 'fs-text'), s = c.stats || {};
         const nums = [s.pitch != null ? `${s.pitch} Hz` : '', s.res != null ? `resonance ${s.res}` : ''].filter(Boolean).join(', ');
         t.append(el('q', '', c.quote), el('span', 'small muted', [c.title, new Date(c.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }), nums].filter(Boolean).join(' · ')));
-        const btns = el('div', 'fs-btns');
-        const pl = button('btn sm', '▶ Play', () => {
-          if (this.on === pl) return this.stop();
-          this.stop(); this.hooks.hush();
-          const a = this.audio = new Audio(URL.createObjectURL(c.blob)); this.on = pl; pl.textContent = '■ Stop';
-          a.onended = a.onerror = () => { if (this.audio === a) this.stop(); };
-          a.play().catch(() => { if (this.audio === a) this.stop(); });
-        });
+        const btns = el('div', 'fs-btns'), pl = button('btn sm', '▶ Play', () => Play.toggle(pl, c.blob));
         const del = button('btn sm ghost', 'Delete', () => { if (!del.dataset.sure) { del.dataset.sure = '1'; del.textContent = 'Tap again'; return; } this.remove(c.id); });
-        btns.append(pl, button('btn sm ghost', 'Save', () => this.hooks.save(c.blob, c.quote)), del);
+        btns.append(pl, button('btn sm ghost', 'Save', () => this.save(c.blob, c.quote)), del);
         li.append(t, btns); ul.append(li);
       }
       box.replaceChildren(head, ul);

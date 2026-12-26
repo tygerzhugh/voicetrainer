@@ -5173,7 +5173,7 @@
     return {
       play(a, b, cb) {
         const span = wordsSpan(tl, a, b); if (!span || Player.id !== rec.id) return cb.taken();
-        window.VTPassageUI.Kept.stop();
+        window.VTClipPlay.stop();
         Player.take(me); Player.onTaken = cb.taken;
         Player.onTick = (s) => { if (!Player.playing) return; let k = -1; tl.ws.forEach((w, i) => { if (w != null && w <= s * 1000 && i >= a && i <= b) k = i; }); cb.word(k); };
         Player.onState = () => { if (!Player.playing) cb.end(); };
@@ -5359,7 +5359,7 @@
       read.innerHTML = V.info || cueHtml({ note: o.hint, refWho }); restClock();
     };
     const hook = () => {
-      Player.take(V);
+      window.VTClipPlay.stop(); Player.take(V);
       Player.onTick = (s) => {
         if (!Player.playing) return;
         const ms = s * 1000; place(ms, !drag && !grab);
@@ -5591,6 +5591,7 @@
       why: (i) => noResWhy(rec.byWord[i][0], rec.byWord[i][1], null),
       exercises: GROUPS.flatMap(g => PRACTICE[g.key].map(d => ({ id: d.id, name: name(d) }))),
       ids: new Set(Data.d.readings.map(r => r.id)),
+      get goalVoice() { const g = window.VTGoalUI.picked(); return g ? window.VTGoal.forCoach(rec, g.m) : ''; },
       notes: () => Data.setting('coachNotes') || '', setNotes: (t) => Data.setting('coachNotes', t),
       open: (id) => { const d = drillById(id); if (d) { Player.stop(); openDrill(d); } } };
   }
@@ -5630,7 +5631,7 @@
         : isRef ? `<p class="small">The demo voice reading this passage at ${vv.pitch} Hz, resonance ${setRes} and brightness ${vv.bright} (${vv.style === 'natural' ? 'Natural' : 'Classic'}), measured exactly the way your readings are. Where a word reads far from what the voice was set to, the measuring falls short there, not the voice. Your own readings of this passage can show it as a dashed line: Compare with the demo voice.${infoHtml('About the demo voice reading', "The app makes this voice itself, from the passage's spelling and a pronunciation dictionary, so it knows exactly when each word starts and which vowels it should have. It is not a real speaker: its melody is simple and its consonants are rough, but its pitch and resonance are exactly what Voice settings asks for. Change those there and open this again to hear and measure another voice. Nothing here is saved.")}</p>`
         : `<p class="small muted">${rec.partial ? 'Read at least 70% of the passage for a reading to count in the trend.' : best != null ? (better(rec.resonance, best) || rec.resonance === best ? 'Your best resonance on this passage so far.' : `Your best on this passage is ${Math.round(best)}.`) : 'Your first full reading of this passage. Read it again another day to see the trend.'}</p>`}
       ${isRef ? '' : focusHtml(rec, spots)}
-      ${isRef ? '' : '<div id="rd-coach"></div><div id="rd-words"></div>'}
+      ${isRef ? '' : '<div id="rd-coach"></div><div id="rd-goal"></div><div id="rd-words"></div>'}
       ${weak.length ? `<p class="small"><b>Vowels furthest from your target:</b> ${weak.map(([k, s]) => `<button type="button" class="chip" data-weak="${k}">${D.VOWEL_BY_KEY[k].cue.split(' ')[0]} ${Math.round(s)}</button>`).join(' ')} <span class="muted">Tap one to practise it.</span></p>` : ''}
       ${refLine}
       <div class="tl" id="rd-tl" hidden></div>
@@ -5642,7 +5643,9 @@
     if (!isRef) wireFocus(box, rec, spots);
     if (!isRef) {
       const coach = window.VTCoachUI.mount($('rd-coach'), coachContext(rec, spots, prev));
-      box.passage = window.VTPassageUI.mount($('rd-words'), { rec, spots, about: infoHtml('How word by word works', PASSAGE_HOW),
+      window.VTGoalUI.mount($('rd-goal'), rec);
+      const gv = window.VTGoalUI.picked();
+      box.passage = window.VTPassageUI.mount($('rd-words'), { rec, spots, ref: gv ? window.VTGoal.lines(gv.m) : null, about: infoHtml('How word by word works', PASSAGE_HOW),
         goals: { goal: state.goal, pitch: pitchBand(), res: target(), breath: breathBand() },
         ask: (a, b, q) => coach.part(a, b, q), keep: (a, b, q, stats) => keepClip(rec, a, b, q, stats) });
     }
@@ -7392,6 +7395,53 @@
     if (Data.d) renderSession();
     const rd = $('rd-result'); if (rd && !rd.hidden && rd.rec) showReadingResult(rd.rec);
   }
+  // ---- goal voices (goalvoice-ui.js): someone else's clip, measured the way readings are ----
+  const GOAL_KEEP_HZ = 24000; // kept clips' sample rate: enough to hear an s, half the space
+  const GOAL_HOW = 'A clip of someone else, measured the way your readings are: pitch, resonance, breathiness and "s" brightness. Pick Compare and it appears next to your readings, as a dashed line in the word graphs, and your coach gets its numbers (never the clip or its name). A screen recording of a video works too: pick the part with the voice, up to a minute and a half. Choose one person talking, close to the microphone. Music, echo or a second voice throws the measuring off. The clip stays in this browser and goes when you delete it. Voices differ in size, so treat it as a direction rather than something to match exactly. Its pitch can sit outside your own pitch goal, which stays as it is unless you change it.';
+  // The sound of an audio or video file as one channel
+  async function decodeGoalClip(file, tell) {
+    ensureCtx();
+    let b = null;
+    try { b = await ctx.decodeAudioData(await file.arrayBuffer()); } catch (e) { return listenToFile(file, tell); }
+    const x = new Float32Array(b.length);
+    for (let c = 0; c < b.numberOfChannels; c++) { const y = b.getChannelData(c); for (let i = 0; i < x.length; i++) x[i] += y[i] / b.numberOfChannels; }
+    return { x, fs: b.sampleRate };
+  }
+  // Some browsers can play a video whose sound they won't decode on its own: play it silently and take the sound as it comes
+  const LISTEN_MAX_S = 180;
+  function listenToFile(file, tell) {
+    return new Promise((done, fail) => {
+      const v = document.createElement('video'), url = URL.createObjectURL(file), got = []; let sp = null, src = null, over = false, idle = 0;
+      const end = (err) => {
+        if (over) return; over = true; clearTimeout(idle);
+        v.pause(); if (src) src.disconnect(); if (sp) { sp.onaudioprocess = null; sp.disconnect(); } v.removeAttribute('src'); v.load(); URL.revokeObjectURL(url);
+        const n = got.reduce((a, g) => a + g.length, 0); if (err || n < ctx.sampleRate) return fail(err || new Error('no sound'));
+        const x = new Float32Array(n); let at = 0; for (const g of got) { x.set(g, at); at += g.length; }
+        done({ x, fs: ctx.sampleRate });
+      };
+      const alive = () => { clearTimeout(idle); idle = setTimeout(() => end(new Error('stalled')), 8000); };
+      v.playsInline = true; v.preload = 'auto'; v.onerror = () => end(new Error('cannot play')); v.onended = () => end();
+      try {
+        src = ctx.createMediaElementSource(v); sp = ctx.createScriptProcessor(4096, 2, 1); // its output stays silent
+        sp.onaudioprocess = (e) => {
+          if (v.paused || !v.currentTime) return;
+          const l = e.inputBuffer.getChannelData(0), r = e.inputBuffer.getChannelData(1), m = new Float32Array(l.length);
+          for (let i = 0; i < m.length; i++) m[i] = (l[i] + r[i]) / 2;
+          got.push(m); alive(); tell(`Taking the sound from the video as it plays, silently… ${Math.round(v.currentTime)} of ${Math.round(Math.min(v.duration || 0, LISTEN_MAX_S))} s`);
+          if (v.currentTime >= LISTEN_MAX_S) end();
+        };
+        src.connect(sp); sp.connect(ctx.destination); alive(); v.src = url; if (ctx.state === 'suspended') ctx.resume();
+        v.play().catch(end);
+      } catch (e) { end(e); }
+    });
+  }
+  // Makes a goal voice's range the pitch goal, or (null) puts back what was there before
+  function goalVoiceBand(b) {
+    const all = Object.assign({}, Data.setting('pitchRange') || {}), was = Object.assign({}, Data.setting('pitchRangeBefore') || {}), g = state.goal;
+    if (b) { was[g] = customBand(); all[g] = [Math.max(PITCH_RANGE[0], b[0]), Math.min(PITCH_RANGE[1], b[1])]; Data.setting('pitchRangeBefore', was); }
+    else if (was[g]) all[g] = was[g]; else delete all[g];
+    Data.setting('pitchRange', all); renderPitchTarget();
+  }
   // Settings: your own target pitch range, kept per goal; empty means the goal's typical band
   function paintPitchRange() {
     const lo = $('pr-lo'), hi = $('pr-hi'); if (!lo || !Data.d) return;
@@ -8108,7 +8158,14 @@
     window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { clearSpec(); SpecPreview.draw(); drawVowelChart(); drawPitch(); drawHistory(); renderTractLive(); paintDots(); Sing.draw(); if (state.coach) renderCoach(); tvyDraw(TvY.drill); tvyDraw(TvY.spot); }, 120); });
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { drawVowelChart(); drawPitch(); clearSpec(); });
     Reader.init();
-    window.VTPassageUI.Kept.init($('rd-kept'), { hush: () => Player.pause(), save: (blob, q) => saveFile(blob, `${q.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40).replace(/^-|-$/g, '') || 'clip'}.wav`) });
+    window.VTClipPlay.hush = () => Player.pause();
+    window.VTPassageUI.Kept.init($('rd-kept'), (blob, q) => saveFile(blob, `${q.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40).replace(/^-|-$/g, '') || 'clip'}.wav`));
+    window.VTGoalUI.init($('rd-goals'), {
+      about: infoHtml('About goal voices', GOAL_HOW), decode: decodeGoalClip, wav: (x, fs) => wavBlob([D.resample(x, fs, GOAL_KEEP_HZ)], GOAL_KEEP_HZ),
+      chosen: () => Data.setting('goalVoice') || null, choose: (id) => Data.setting('goalVoice', id),
+      changed: () => { const b = $('rd-result'); if (!b.hidden && b.rec && !b.rec.ref) showReadingResult(b.rec, null, { keep: true }); },
+      band: pitchBand, setBand: goalVoiceBand,
+    });
     Sing.init();
     Texts.sync();
     renderReadings(); renderPracticeHistory(); renderDrillGrid();
