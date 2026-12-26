@@ -30,7 +30,7 @@
   // reading ids), notes(), setNotes(text), open(id) }
   function mount(host, x) {
     // the result is redrawn in place (a reference voice loading, say): a panel still being answered moves across
-    if (live && live.id === x.rec.id && live.goal === x.goal) { host.replaceWith(live.host); return; }
+    if (live && live.id === x.rec.id && live.goal === x.goal) { host.replaceWith(live.host); return live.host.coach; }
     if (live) { live.abort.abort(); live = null; }
     prune(x.ids);
     const id = x.rec.id, prev = x.history.at(-1), ids = x.exercises.map(e => e.id);
@@ -114,7 +114,19 @@
       paint();
       if (focus) { const i = host.querySelector('#cc-input'); if (i) i.focus({ preventScroll: true }); }
     }
+    // Ask about words a to b of the reading (from "Word by word")
+    async function part(a, b, quote) {
+      host.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (busy()) { note = status.textContent = 'Your coach is still answering. Ask again in a moment.'; return; }
+      const t = C.partAsk(a, b, quote);
+      if (!inClaude()) {
+        try { await navigator.clipboard.writeText(C.opening(ctx(), t)); note = 'Copied, with a question about that part. Paste it into a chat with Claude.'; } catch (e) { note = 'Your browser blocked copying.'; }
+        return paint();
+      }
+      turns = (turns.length && turns.at(-1).role === 'user' ? turns.slice(0, -1) : turns).concat({ role: 'user', text: t }); keep(id, turns); ask();
+    }
     paint();
+    return (host.coach = { part });
   }
   window.VTCoachUI = { mount, forget };
 })();

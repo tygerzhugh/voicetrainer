@@ -4994,6 +4994,8 @@
       this.raf = requestAnimationFrame(loop);
     },
     halt() { if (this.src) { const s = this.src; this.src = null; try { s.onended = null; s.stop(); } catch (e) {} } cancelAnimationFrame(this.raf); },
+    // The timeline and "Word by word" play the same recording: whoever starts stops the other first, so its buttons follow
+    take(who) { if (this.owner === who) return; const told = this.onTaken; this.onTaken = null; if (told) told(); this.pause(); this.owner = who; },
     pause() { if (!this.playing) return; this.off = this.pos(); this.halt(); this.playing = false; this.tick(); if (this.onState) this.onState(); },
     seek(t) { if (this.playing) this.play(t); else { this.off = clamp(t, 0, this.dur); this.tick(); } },
     tick() { if (this.onTick) this.onTick(this.pos()); },
@@ -5153,10 +5155,39 @@
     if (!blob) return;
     const audio = $('rd-audio'); if (audio) { audio.hidden = false; audio.onclick = () => saveRunAudio(rec, blob); }
     if (!(await T.ready)) return;
+    if (box.passage) box.passage.audio(passagePlayer(rec, got.tl));
     box.cue = {
       canPlay: (i) => got.tl.ws && got.tl.ws[i] != null && Player.id === rec.id,
       word: (i) => { T.pickWord(i, true); el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); },
     };
+  }
+  const PASSAGE_HOW = `Your reading as text, with a mark under each word for its pitch, resonance, breathiness and, on words with an "s" or "sh", how bright that hiss is. Higher marks are higher, brighter or airier. The shaded strip is your goal zone; above it still counts for pitch and resonance with a feminine goal, below it with a masculine one. No mark means there was nothing to read: resonance needs a vowel that holds still, and "t" or "k" have no pitch. Word edges are an estimate, usually within a tenth or two of a second, so a word's numbers can spill into its neighbours, and one word's breathiness is only a hint. Kept clips stay in this browser until you delete them, even after their reading is gone.`;
+  // Seconds of the recording that words a to b cover, with a little room so the first and last sounds aren't cut
+  function wordsSpan(tl, a, b) {
+    const sp = D.wordSpans(tl.ws, tl.dur, tl.we).slice(a, b + 1).filter(Boolean);
+    return sp.length ? [Math.max(0, sp[0][0] - 120) / 1000, (sp.at(-1)[1] + 200) / 1000] : null;
+  }
+  // Plays stretches of the reading for "Word by word" (passage-ui.js)
+  function passagePlayer(rec, tl) {
+    const me = {};
+    return {
+      play(a, b, cb) {
+        const span = wordsSpan(tl, a, b); if (!span || Player.id !== rec.id) return cb.taken();
+        window.VTPassageUI.Kept.stop();
+        Player.take(me); Player.onTaken = cb.taken;
+        Player.onTick = (s) => { if (!Player.playing) return; let k = -1; tl.ws.forEach((w, i) => { if (w != null && w <= s * 1000 && i >= a && i <= b) k = i; }); cb.word(k); };
+        Player.onState = () => { if (!Player.playing) cb.end(); };
+        Player.play(span[0], span[1]);
+      },
+      stop() { if (Player.owner === me) Player.pause(); },
+    };
+  }
+  // Keeps the sound of words a to b as a clip of its own; resolves to what to tell the person
+  async function keepClip(rec, a, b, quote, stats) {
+    const got = await Replay.get(rec.id), span = got && got.tl && wordsSpan(got.tl, a, b);
+    if (!span || Player.id !== rec.id || !Player.buf) return 'That part has no sound to keep.';
+    const sr = Player.buf.sampleRate, x = Player.buf.getChannelData(0).slice(Math.floor(span[0] * sr), Math.ceil(span[1] * sr));
+    return window.VTPassageUI.Kept.add({ id: 'k' + Date.now().toString(36), at: new Date().toISOString(), reading: rec.id, title: rec.title, quote, stats, blob: wavBlob([x], sr) });
   }
   // the demo voice's measured reading on the same timeline, playable from its own audio
   function wireRefTimeline(box, el, rec) {
@@ -5328,6 +5359,7 @@
       read.innerHTML = V.info || cueHtml({ note: o.hint, refWho }); restClock();
     };
     const hook = () => {
+      Player.take(V);
       Player.onTick = (s) => {
         if (!Player.playing) return;
         const ms = s * 1000; place(ms, !drag && !grab);
@@ -5598,16 +5630,22 @@
         : isRef ? `<p class="small">The demo voice reading this passage at ${vv.pitch} Hz, resonance ${setRes} and brightness ${vv.bright} (${vv.style === 'natural' ? 'Natural' : 'Classic'}), measured exactly the way your readings are. Where a word reads far from what the voice was set to, the measuring falls short there, not the voice. Your own readings of this passage can show it as a dashed line: Compare with the demo voice.${infoHtml('About the demo voice reading', "The app makes this voice itself, from the passage's spelling and a pronunciation dictionary, so it knows exactly when each word starts and which vowels it should have. It is not a real speaker: its melody is simple and its consonants are rough, but its pitch and resonance are exactly what Voice settings asks for. Change those there and open this again to hear and measure another voice. Nothing here is saved.")}</p>`
         : `<p class="small muted">${rec.partial ? 'Read at least 70% of the passage for a reading to count in the trend.' : best != null ? (better(rec.resonance, best) || rec.resonance === best ? 'Your best resonance on this passage so far.' : `Your best on this passage is ${Math.round(best)}.`) : 'Your first full reading of this passage. Read it again another day to see the trend.'}</p>`}
       ${isRef ? '' : focusHtml(rec, spots)}
-      ${isRef ? '' : '<div id="rd-coach"></div>'}
+      ${isRef ? '' : '<div id="rd-coach"></div><div id="rd-words"></div>'}
       ${weak.length ? `<p class="small"><b>Vowels furthest from your target:</b> ${weak.map(([k, s]) => `<button type="button" class="chip" data-weak="${k}">${D.VOWEL_BY_KEY[k].cue.split(' ')[0]} ${Math.round(s)}</button>`).join(' ')} <span class="muted">Tap one to practise it.</span></p>` : ''}
       ${refLine}
       <div class="tl" id="rd-tl" hidden></div>
       ${detail}
       <div class="btn-row"><button type="button" class="btn sm" id="rd-again">${isRef ? 'Read it yourself' : 'Read it again'}</button>${isRef ? '' : '<button type="button" class="btn sm ghost" id="rd-discard">Discard this reading</button><button type="button" class="btn sm ghost" id="rd-audio" hidden>Save audio</button>'}<button type="button" class="btn sm ghost" id="rd-close">Close</button></div>`;
     wireWordReport(box, rec, ref);
+    box.passage = null;
     wireTimeline(box, rec, ref);
     if (!isRef) wireFocus(box, rec, spots);
-    if (!isRef) window.VTCoachUI.mount($('rd-coach'), coachContext(rec, spots, prev));
+    if (!isRef) {
+      const coach = window.VTCoachUI.mount($('rd-coach'), coachContext(rec, spots, prev));
+      box.passage = window.VTPassageUI.mount($('rd-words'), { rec, spots, about: infoHtml('How word by word works', PASSAGE_HOW),
+        goals: { goal: state.goal, pitch: pitchBand(), res: target(), breath: breathBand() },
+        ask: (a, b, q) => coach.part(a, b, q), keep: (a, b, q, stats) => keepClip(rec, a, b, q, stats) });
+    }
     box.querySelectorAll('[data-weak], [data-vm]').forEach(b => b.addEventListener('click', () => { const def = DRILLS.vowels.find(d => d.vowel === (b.dataset.weak || b.dataset.vm)); if (def) openDrill(def); }));
     $('rd-again').onclick = () => { box.hidden = true; Player.stop(); startReading(rec.text); };
     $('rd-close').onclick = () => { box.hidden = true; Player.stop(); };
@@ -7099,13 +7137,16 @@
     },
   };
   // ---- "Check my readings" (Settings): one vowel held eight ways, then D.readingsCheck ----
-  function saveWav(parts, sr, name) {
+  function wavBlob(parts, sr) {
     const n = parts.reduce((a, x) => a + x.length, 0), b = new DataView(new ArrayBuffer(44 + n * 2));
     const w = (o, t) => { for (let i = 0; i < t.length; i++) b.setUint8(o + i, t.charCodeAt(i)); };
     w(0, 'RIFF'); b.setUint32(4, 36 + n * 2, true); w(8, 'WAVEfmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true);
     b.setUint32(24, sr, true); b.setUint32(28, sr * 2, true); b.setUint16(32, 2, true); b.setUint16(34, 16, true); w(36, 'data'); b.setUint32(40, n * 2, true);
     let o = 44; for (const x of parts) for (let i = 0; i < x.length; i++, o += 2) b.setInt16(o, Math.max(-32768, Math.min(32767, Math.round(x[i] * 32767))), true);
-    saveFile(new Blob([b], { type: 'audio/wav' }), `${name}-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.wav`);
+    return new Blob([b], { type: 'audio/wav' });
+  }
+  function saveWav(parts, sr, name) {
+    saveFile(wavBlob(parts, sr), `${name}-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.wav`);
   }
   // Self-paced: each step records from your first sound, coaches you live (same note? brighter than dark? airy enough?)
   // and waits for Next, so nothing moves on before you do. Redo throws the step away. The last KEEP seconds of a step
@@ -8067,6 +8108,7 @@
     window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { clearSpec(); SpecPreview.draw(); drawVowelChart(); drawPitch(); drawHistory(); renderTractLive(); paintDots(); Sing.draw(); if (state.coach) renderCoach(); tvyDraw(TvY.drill); tvyDraw(TvY.spot); }, 120); });
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { drawVowelChart(); drawPitch(); clearSpec(); });
     Reader.init();
+    window.VTPassageUI.Kept.init($('rd-kept'), { hush: () => Player.pause(), save: (blob, q) => saveFile(blob, `${q.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40).replace(/^-|-$/g, '') || 'clip'}.wav`) });
     Sing.init();
     Texts.sync();
     renderReadings(); renderPracticeHistory(); renderDrillGrid();

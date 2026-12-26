@@ -3,6 +3,7 @@
 A fork of [petravanta/voicetrainer](https://github.com/petravanta/voicetrainer) by Petra Vanta, which does the measuring, the readings and the exercises. This fork adds:
 
 - **Coach me**: finish a reading and talk it over with Claude. Claude gets the reading's words and numbers (pitch, resonance and breathiness per word), your earlier readings of that passage and whatever you write under **What your coach should know about you**. It never gets audio. It can point you to one of the app's exercises. Chats stay in your browser. It works when the page is opened as an Artifact on claude.ai; anywhere else you can copy the same summary and paste it into a chat.
+- **Your reading, word by word**: the passage as text with pitch, resonance, breathiness and s/sh brightness drawn under every word, the stretches that went best and the ones to work on marked. Tap a word, or two to pick a stretch, then play it, loop it, keep it as a clip or ask the coach about just that part. Kept clips (up to 30) stay in your browser.
 - **A feminine pitch band of 200-252 Hz** by default (VoiceTrainer ships 165-255 Hz). Settings changes it.
 - **Its own copies** of the shared look ([`shared/`](shared/)), so it doesn't load anything from the original's site.
 
@@ -84,6 +85,7 @@ node test/dsp.test.js       # pitch/formant/scoring checks on synthetic voices
 node test/natural.test.js   # the same analyzer tests with the natural practice voice
 node test/examples.test.js  # every reference example scores on target
 node test/coachsummary.test.js # what the Claude coach is told about a reading, and how its replies are read
+node test/passage.test.js   # the word-by-word view: gaps, best moments, a picked part's numbers
 node test/coach.test.js     # live coaching cues point the right way
 node test/formants.test.js  # F1, F2, F3 each against the goal, live and pooled
 node test/reading.test.js   # syllable counting and tracking for reading along
@@ -140,6 +142,7 @@ Vowels and sibilant targets (measured formant data in `src/dsp.js`) and prosody 
 - `src/dsp.js` – pitch (YIN), LPC formants, sibilant analysis, vowel/resonance scoring
 - `src/synth.js` – synthetic voice for demos, reference examples and tests
 - `src/coach.js` – what Claude is told about a reading (no page code, tested in Node); `src/coach-ui.js` – the chat
+- `src/passage.js` – the numbers of the word-by-word view (tested in Node); `src/passage-ui.js` – the view and the kept clips
 - `src/app.js`, `src/index.html`, `src/style.css` – UI
 - `data/` – practice content (see *Extending the app*)
 - `build.js` – inlines everything into a single HTML file

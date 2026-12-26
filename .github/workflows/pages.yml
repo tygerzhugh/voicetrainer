@@ -31,6 +31,7 @@ jobs:
       - run: node test/examples.test.js
       - run: node test/coach.test.js
       - run: node test/coachsummary.test.js
+      - run: node test/passage.test.js
       - run: node test/reading.test.js
       - run: node test/whisper.test.js
       - run: node test/sibex.test.js

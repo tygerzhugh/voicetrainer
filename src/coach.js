@@ -7,6 +7,8 @@
   // A word this far from the reading's middle pitch is more likely an octave slip than the voice
   const SLIP_UP = 1.75, SLIP_DOWN = 0.57;
   const slipped = (p, mid) => fin(p) && fin(mid) && (p > mid * SLIP_UP || p < mid * SLIP_DOWN);
+  // Words spelled with an s or sh sound: a "t" or "k" has a short hiss of its own that would otherwise pass for one
+  const HISSES = /s|x|z|c[eiy]|ch|t(?:i[aeo]|u)/i;
   const bare = (w) => String(w).replace(/^[^\p{L}\p{N}']+|[^\p{L}\p{N}']+$/gu, '');
 
   // One entry per passage word. c.why(i): why word i has no resonance, or '' (from the app, which knows the passage).
@@ -17,7 +19,7 @@
       if (rec.reach != null && i > rec.reach) return Object.assign(row, { gone: 'not reached' });
       if (miss.has(i)) return Object.assign(row, { gone: 'possibly skipped' });
       if (skip.has(i) && w[1] == null) return Object.assign(row, { gone: 'no voice heard' });
-      row.pitch = r0(w[1]); row.res = r0(w[2]); row.breath = rec.bw ? r0(rec.bw[i]) : null;
+      row.pitch = r0(w[1]); row.res = r0(w[2]); row.breath = rec.bw ? r0(rec.bw[i]) : null; row.hiss = HISSES.test(row.word) ? r0(w[3]) : null;
       row.slip = slipped(w[1], rec.pitchMedian); row.rough = !!w[4];
       if (row.res == null) row.why = (why && why(i)) || 'no steady vowel to read';
       return row;
@@ -30,15 +32,16 @@
     const pct = (f) => Math.round(100 * ps.filter(f).length / n);
     return { words: n, below: pct(p => p < lo), inside: pct(p => p >= lo && p <= hi), above: pct(p => p > hi) };
   }
-  // "word | 212 Hz | res 58 | breath 40 | notes"
+  // "3. word | 212 Hz | res 58 | breath 40 | hiss 61 | notes" (numbered, so a part can be pointed to in a passage that repeats itself)
   function wordLine(r) {
-    if (r.gone) return `${r.word} | ${r.gone}`;
+    const name = `${r.i + 1}. ${r.word}`;
+    if (r.gone) return `${name} | ${r.gone}`;
     const notes = [];
     if (r.slip) notes.push('pitch unsure, may be a tracking slip');
     if (r.rough) notes.push('resonance rough');
     if (r.why) notes.push(r.why);
-    return [r.word, r.pitch != null ? `${r.pitch} Hz` : 'no pitch', r.res != null ? `res ${r.res}` : 'no res']
-      .concat(r.breath != null ? [`breath ${r.breath}`] : [], notes.length ? [notes.join('; ')] : []).join(' | ');
+    return [name, r.pitch != null ? `${r.pitch} Hz` : 'no pitch', r.res != null ? `res ${r.res}` : 'no res']
+      .concat(r.breath != null ? [`breath ${r.breath}`] : [], r.hiss != null ? [`hiss ${r.hiss}`] : [], notes.length ? [notes.join('; ')] : []).join(' | ');
   }
   const headline = (r) => [`pitch ${r.pitchMedian != null ? r.pitchMedian + ' Hz' : 'not read'}`, `resonance ${r0(r.resonance) != null ? r0(r.resonance) : 'not read'}`]
     .concat(r0(r.breath) != null ? [`breathiness ${r0(r.breath)}`] : []).join(', ');
@@ -68,7 +71,7 @@
 
   // The first message: who Claude is here, how to read the numbers, then the reading itself. Each request carries it
   // whole, because the page's connection to Claude keeps nothing between calls.
-  function opening(c) {
+  function opening(c, ask = 'Coach me on this reading.') {
     const notes = String(c.notes || '').trim().slice(0, NOTES_MAX), before = String(c.lastAdvice || '').trim().slice(0, REPLY_KEEP);
     return `You are a voice coach for trans voice training, talking with someone who has just read a passage aloud in a practice app. Their goal is a ${c.goal === 'masc' ? 'masculine' : 'feminine'} voice on their own terms.
 
@@ -84,6 +87,7 @@ How to coach:
 How to read the numbers:
 - Resonance runs 0 (darker) to 100 (brighter). An average man is 37.5 and an average woman 62.5. It's an estimate, and less sure at higher pitch, especially on "ee" and "oo" above 200 Hz.
 - Breathiness runs 0 (firm) to 100 (mostly air). 36-50 is clear, 51-65 light and airy.
+- Hiss is how bright an "s" or "sh" is, on the resonance scale. One word's breathiness or hiss is only a hint.
 - Speech naturally moves in and out of a pitch band. Falling at the end of a sentence is normal, not a mistake.
 - Words marked unsure, rough, skipped or unread are gaps in the measurement. Don't coach on them.
 
@@ -97,12 +101,17 @@ ${before ? `\nYOUR ADVICE AFTER THEIR PREVIOUS READING OF THIS PASSAGE\n${before
 EXERCISES IN THE APP
 ${(c.exercises || []).map(e => `${e.id}: ${e.name}`).join('\n')}
 ----------
-Coach me on this reading.`;
+${ask}`;
   }
   // chat: [{ role: 'user' | 'assistant', text }], the turns after the opening
   function messages(c, chat) {
-    return [{ role: 'user', content: opening(c) }].concat(chat.map(m => ({ role: m.role, content: m.text })));
+    // a chat that starts with the person (a part asked about before any coaching) asks that instead
+    const first = chat.length && chat[0].role === 'user', out = [{ role: 'user', content: first ? opening(c, chat[0].text) : opening(c) }];
+    for (const m of first ? chat.slice(1) : chat) { const last = out.at(-1); if (last.role === m.role) last.content += '\n\n' + m.text; else out.push({ role: m.role, content: m.text }); }
+    return out;
   }
+  // What asking about words a to b (counted from 0) says in the chat
+  const partAsk = (a, b, quote) => `Coach me on just this part: "${quote}" (${a === b ? `word ${a + 1}` : `words ${a + 1} to ${b + 1}`}).`;
 
   // Splits Claude's reply into what to show and the exercise it points to (only one the app really has).
   // Works on a reply still being written: a half-typed marker at the end isn't shown.
@@ -112,7 +121,7 @@ Coach me on this reading.`;
     return { text: shown.replace(/\[(\[[^\]]*\]?)?$/, '').replace(/[ \t]+\n/g, '\n').trim(), exercise };
   }
 
-  const api = { summary, opening, messages, readReply, wordRows, bandShare, wordLine, HISTORY_MAX, NOTES_MAX };
+  const api = { summary, opening, messages, partAsk, readReply, wordRows, bandShare, wordLine, HISTORY_MAX, NOTES_MAX };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.VTCoach = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
