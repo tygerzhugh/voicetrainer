@@ -1,0 +1,22 @@
+name: Tests
+
+on:
+  push:
+    branches-ignore: [main] # pages.yml runs them there, before deploying
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node scripts/check-data.js
+      - name: Run every test
+        run: ls test/*.test.js | xargs -P 4 -I{} sh -c 'node {} > {}.log 2>&1 && echo "ok {}" || { echo "FAIL {}"; cat {}.log; exit 1; }'
+      - run: node build.js

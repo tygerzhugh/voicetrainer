@@ -32,7 +32,7 @@
   const PITCH_BANDS = {
     masc: [85, 155],
     andro: [145, 175],
-    fem: [165, 255],
+    fem: [200, 252], // this fork's default (VoiceTrainer ships 165-255); Settings changes it
   };
 
   // ---------- basic helpers ----------
@@ -1774,9 +1774,10 @@
   // Returns one { p, r, s, rough } per word (median pitch, resonance, sibilant score; null when too little was heard).
   // Resonance: 2 steady frames, or else 3 frames counting loose ones (rough: true). See LOOSE_WORD_MIN.
   function wordReport(frames, nWords) {
-    const acc = Array.from({ length: nWords }, () => ({ p: [], r: [], l: [], s: [] }));
+    const acc = Array.from({ length: nWords }, () => ({ p: [], r: [], l: [], s: [], b: [] }));
     for (const f of frames) {
       const a = acc[f.i]; if (!a) continue;
+      if (Number.isFinite(f.br)) a.b.push(f.br);
       if (f.f0 > 0) a.p.push(f.f0);
       if (Number.isFinite(f.res)) (f.loose ? a.l : a.r).push(f.res);
       if (Number.isFinite(f.sib)) a.s.push(f.sib);
@@ -1784,7 +1785,7 @@
     const m = (arr, n) => (arr.length >= n ? median(arr) : null);
     return acc.map(a => {
       const r = m(a.r, 2), rl = r == null ? m(a.r.concat(a.l), LOOSE_WORD_MIN) : null;
-      return { p: m(a.p, 3), r: r != null ? r : rl, s: m(a.s, 2), rough: rl != null };
+      return { p: m(a.p, 3), r: r != null ? r : rl, s: m(a.s, 2), b: m(a.b, 3), rough: rl != null };
     });
   }
   // Script words the reader may have left out. There is no speech recognition, so this goes by the voice alone:

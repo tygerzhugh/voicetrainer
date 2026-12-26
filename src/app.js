@@ -670,7 +670,7 @@
       } else if (err && err.name === 'NotFoundError') {
         note.textContent = 'No microphone was found. Connect one and try again, or analyze a recording.';
       } else {
-        note.textContent = 'This page can\'t reach the microphone here. Open the standalone VoiceTrainer.html file in Chrome, Edge, Firefox or Safari for live feedback, or use Analyze a recording (a voice memo works) or the demo voice.';
+        note.textContent = 'The microphone didn\'t start. If this page just reloaded after you allowed it, press the button once more. It works in a web browser, and may not in the Claude apps. You can also use Analyze a recording (a voice memo works) or the demo voice.';
       }
       setStatus('Not listening');
     }
@@ -1197,7 +1197,7 @@
     if (!gated && Run.on && Spot.cur) tvyPush(TvY.spot, fr);
     else if (d && TvY.drill.el) tvyPush(TvY.drill, fr);
     if (Run.on && !gated) Run.frames.push({ i: Reader.idx, f0: fr.kind === 'voiced' ? fr.f0 : 0, res: frRes, u: frU, miss: frMiss, loose: frLoose || undefined, sib: frSib, k: Reader.idx === frWord ? frVowel : null,
-      t: performance.now(), kd: fr.kind === 'voiced' ? 'v' : fr.kind === 'fricative' ? 's' : fr.kind === 'silence' ? '.' : 'o', e: fr.ve, a: Math.round(200 * Math.log10(fr.rms + 1e-9)) / 10, F: fr.kind === 'voiced' ? fr.formants : null, rawF: fr.kind === 'voiced' ? fr.rawF : null, st: !!fr.steady, w: frWord });
+      t: performance.now(), kd: fr.kind === 'voiced' ? 'v' : fr.kind === 'fricative' ? 's' : fr.kind === 'silence' ? '.' : 'o', e: fr.ve, a: Math.round(200 * Math.log10(fr.rms + 1e-9)) / 10, F: fr.kind === 'voiced' ? fr.formants : null, rawF: fr.kind === 'voiced' ? fr.rawF : null, st: !!fr.steady, w: frWord, br: Number.isFinite(fr.breath) ? Math.round(fr.breath) : undefined });
     if (frameCount % 6 === 0) { renderCoach(); renderTractLive(); }
     if (d) updateDrill(d);
     if (d && d.ready && !d.result) watchTakeEnd(d, fr, now);
@@ -4516,7 +4516,7 @@
     const p = $('drive-panel'), h = $('home-drive'); if (!p || !Data.store) return;
     const st = Data.store;
     let html;
-    if (!st.configured) html = `<p class="vd-note">This copy saves your readings and practice in this browser only. Open VoiceTrainer at petravanta.github.io/voicetrainer to keep them in your Google Drive.</p>`;
+    if (!st.configured) html = `<p class="vd-note">This copy saves your readings and practice in this browser only. Clearing this site's browser data removes them.</p>`;
     else if (Data.where !== 'drive') html = `<p class="vd-note">VoiceTrainer can keep your readings, practice history, settings, texts and songs (lyrics and attached video links) in one file in your own Google Drive, so they follow you to any device. It can only see the file it creates. Until then they are saved in this browser.</p>
       ${Data.err ? `<p class="vd-note">${Data.err}</p>` : ''}
       <div class="btn-row"><button type="button" class="btn primary" data-act="drive-connect" data-drive="1">${st.known ? 'Reconnect Google Drive' : 'Connect Google Drive'}</button></div>`;
@@ -4704,14 +4704,19 @@
     if (!keepFor) { RunAudio.blob = null; RunAudio.chunks = []; }
     if (mr && mr.state !== 'inactive') { if (!keepFor) mr.onstop = null; try { mr.stop(); } catch (e) {} }
   }
+  // Hands a file to the person: through the page's own save dialog inside Claude (links can't download there), else a link
+  async function saveFile(blob, name) {
+    const dl = window.claude && window.claude.use ? await window.claude.use('downloads').catch(() => null) : null;
+    if (dl) { try { await dl.save({ filename: name, data: blob }); } catch (e) { /* declined, or not allowed here */ } return; }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
   function saveRunAudio(rec, b) {
     if (!b) return;
     const ext = /ogg/.test(b.type) ? 'ogg' : /mp4|aac/.test(b.type) ? 'm4a' : 'webm';
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(b);
-    a.download = `voicetrainer-${(rec.title || 'reading').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${rec.at.slice(0, 16).replace(/[:T]/g, '-')}.${ext}`;
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    saveFile(b, `voicetrainer-${(rec.title || 'reading').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${rec.at.slice(0, 16).replace(/[:T]/g, '-')}.${ext}`);
   }
   // The analysis looks at the newest buffer, so a frame's sound sits half a buffer before the moment it's read.
   const FRAME_LAG_MS = () => (buf && ctx ? (buf.length / ctx.sampleRate) * 500 : 0);
@@ -5491,6 +5496,7 @@
       // words the highlight passed with no voice on them (a reason for no reading, not proof of a skip),
       // and the last word reached when the reading stopped early
       skip: mw.miss.length ? mw.miss : undefined, reach: reach >= 0 && reach < Reader.words.length - 1 ? reach : undefined,
+      bw: D.wordReport(fl, Reader.words.length).map(w => round(w.b)), // breathiness of each word, for the Claude coach
       byWord: D.wordReport(fl, Reader.words.length).map((w, i) => [Reader.words[i].text, w.p != null ? Math.round(w.p) : null, round(w.r), round(w.s)].concat(w.rough && w.r != null ? [1] : [])),
     };
     // the timeline is cut from the frames before endRun clears them
@@ -5545,6 +5551,17 @@
     try { if (set != null) localStorage.setItem('voicetrainer.refspec', set ? '1' : '0'); return localStorage.getItem('voicetrainer.refspec') === '1'; } catch (e) { return !!set; }
   }
   const refOn = () => { try { return localStorage.getItem(REF_KEY) === '1'; } catch (e) { return false; } };
+  // What the Claude coach (coach-ui.js) needs to know about a reading, and how it opens an exercise
+  function coachContext(rec, spots, prev) {
+    const name = (d) => d.title || d.cue || d.id;
+    return { rec, goal: state.goal, band: pitchBand(), res: target(), spots, history: prev,
+      vowelName: (k) => { const v = D.VOWEL_BY_KEY[k]; return v ? `"${v.cue.split(' ')[0]}" as in ${v.word}` : k; },
+      why: (i) => noResWhy(rec.byWord[i][0], rec.byWord[i][1], null),
+      exercises: GROUPS.flatMap(g => PRACTICE[g.key].map(d => ({ id: d.id, name: name(d) }))),
+      ids: new Set(Data.d.readings.map(r => r.id)),
+      notes: () => Data.setting('coachNotes') || '', setNotes: (t) => Data.setting('coachNotes', t),
+      open: (id) => { const d = drillById(id); if (d) { Player.stop(); openDrill(d); } } };
+  }
   // A reading's result, or (rec.ref) the demo voice's measured reading of a passage. opt.ref: the demo voice's
   // measured reading of the same words, drawn as a dashed reference; opt.keep: redrawn in place (no scroll).
   function showReadingResult(rec, msg, opt = {}) {
@@ -5581,6 +5598,7 @@
         : isRef ? `<p class="small">The demo voice reading this passage at ${vv.pitch} Hz, resonance ${setRes} and brightness ${vv.bright} (${vv.style === 'natural' ? 'Natural' : 'Classic'}), measured exactly the way your readings are. Where a word reads far from what the voice was set to, the measuring falls short there, not the voice. Your own readings of this passage can show it as a dashed line: Compare with the demo voice.${infoHtml('About the demo voice reading', "The app makes this voice itself, from the passage's spelling and a pronunciation dictionary, so it knows exactly when each word starts and which vowels it should have. It is not a real speaker: its melody is simple and its consonants are rough, but its pitch and resonance are exactly what Voice settings asks for. Change those there and open this again to hear and measure another voice. Nothing here is saved.")}</p>`
         : `<p class="small muted">${rec.partial ? 'Read at least 70% of the passage for a reading to count in the trend.' : best != null ? (better(rec.resonance, best) || rec.resonance === best ? 'Your best resonance on this passage so far.' : `Your best on this passage is ${Math.round(best)}.`) : 'Your first full reading of this passage. Read it again another day to see the trend.'}</p>`}
       ${isRef ? '' : focusHtml(rec, spots)}
+      ${isRef ? '' : '<div id="rd-coach"></div>'}
       ${weak.length ? `<p class="small"><b>Vowels furthest from your target:</b> ${weak.map(([k, s]) => `<button type="button" class="chip" data-weak="${k}">${D.VOWEL_BY_KEY[k].cue.split(' ')[0]} ${Math.round(s)}</button>`).join(' ')} <span class="muted">Tap one to practise it.</span></p>` : ''}
       ${refLine}
       <div class="tl" id="rd-tl" hidden></div>
@@ -5589,13 +5607,14 @@
     wireWordReport(box, rec, ref);
     wireTimeline(box, rec, ref);
     if (!isRef) wireFocus(box, rec, spots);
+    if (!isRef) window.VTCoachUI.mount($('rd-coach'), coachContext(rec, spots, prev));
     box.querySelectorAll('[data-weak], [data-vm]').forEach(b => b.addEventListener('click', () => { const def = DRILLS.vowels.find(d => d.vowel === (b.dataset.weak || b.dataset.vm)); if (def) openDrill(def); }));
     $('rd-again').onclick = () => { box.hidden = true; Player.stop(); startReading(rec.text); };
     $('rd-close').onclick = () => { box.hidden = true; Player.stop(); };
     if (!isRef) $('rd-discard').onclick = (e) => {
       const b = e.currentTarget;
       if (!b.dataset.confirm) { b.dataset.confirm = '1'; b.textContent = 'Discard: tap again'; return; }
-      Data.remove('readings', rec.id); Replay.forget(rec.id); Player.stop(); box.hidden = true; renderReadings(); renderHome();
+      Data.remove('readings', rec.id); Replay.forget(rec.id); window.VTCoachUI.forget(rec.id); Player.stop(); box.hidden = true; renderReadings(); renderHome();
     };
     const rb = $('rd-ref');
     if (rb) {
@@ -6027,7 +6046,7 @@
       del.type = 'button'; del.textContent = 'Delete';
       del.addEventListener('click', () => {
         if (!del.dataset.confirm) { del.dataset.confirm = '1'; del.textContent = 'Confirm delete'; return; }
-        Data.remove('readings', r.id); Replay.forget(r.id); renderReadings(); renderHome();
+        Data.remove('readings', r.id); Replay.forget(r.id); window.VTCoachUI.forget(r.id); renderReadings(); renderHome();
       });
       td.appendChild(del); tr.appendChild(td); tb.appendChild(tr);
     }
@@ -7086,9 +7105,7 @@
     w(0, 'RIFF'); b.setUint32(4, 36 + n * 2, true); w(8, 'WAVEfmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true);
     b.setUint32(24, sr, true); b.setUint32(28, sr * 2, true); b.setUint16(32, 2, true); b.setUint16(34, 16, true); w(36, 'data'); b.setUint32(40, n * 2, true);
     let o = 44; for (const x of parts) for (let i = 0; i < x.length; i++, o += 2) b.setInt16(o, Math.max(-32768, Math.min(32767, Math.round(x[i] * 32767))), true);
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
-    a.download = `${name}-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.wav`;
-    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    saveFile(new Blob([b], { type: 'audio/wav' }), `${name}-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.wav`);
   }
   // Self-paced: each step records from your first sound, coaches you live (same note? brighter than dark? airy enough?)
   // and waits for Next, so nothing moves on before you do. Redo throws the step away. The last KEEP seconds of a step
@@ -7339,7 +7356,7 @@
     const lo = $('pr-lo'), hi = $('pr-hi'); if (!lo || !Data.d) return;
     const [d0, d1] = D.PITCH_BANDS[state.goal], [b0, b1] = pitchBand(), own = customBand();
     const goalName = state.goal === 'fem' ? 'feminine' : 'masculine';
-    $('pr-note').textContent = `The pitch band on the pitch track, in the session summary and in reading reports. The typical ${goalName} speaking range is ${d0}-${d1} Hz. ${own ? 'You are using your own range for this goal.' : 'Set your own if your voice or your aim differs.'}`;
+    $('pr-note').textContent = `The pitch band on the pitch track, in the session summary and in reading reports. The default for a ${goalName} goal is ${d0}-${d1} Hz. ${own ? 'You are using your own range for this goal.' : 'Set your own if your voice or your aim differs.'}`;
     if (document.activeElement !== lo) lo.value = b0;
     if (document.activeElement !== hi) hi.value = b1;
     $('pr-reset').disabled = !own;
@@ -7362,7 +7379,7 @@
     const all = Object.assign({}, Data.setting('pitchRange') || {});
     delete all[state.goal];
     Data.setting('pitchRange', all);
-    const msg = $('pr-msg'); msg.textContent = 'Back to the typical range for this goal.'; msg.classList.remove('err');
+    const msg = $('pr-msg'); msg.textContent = 'Back to the default range for this goal.'; msg.classList.remove('err');
     $('pr-lo').blur(); $('pr-hi').blur();
     renderPitchTarget();
   }

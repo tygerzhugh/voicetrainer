@@ -1,4 +1,12 @@
-# VoiceTrainer
+# VoiceTrainer, with a Claude coach
+
+A fork of [petravanta/voicetrainer](https://github.com/petravanta/voicetrainer) by Petra Vanta, which does the measuring, the readings and the exercises. This fork adds:
+
+- **Coach me**: finish a reading and talk it over with Claude. Claude gets the reading's words and numbers (pitch, resonance and breathiness per word), your earlier readings of that passage and whatever you write under **What your coach should know about you**. It never gets audio. It can point you to one of the app's exercises. Chats stay in your browser. It works when the page is opened as an Artifact on claude.ai; anywhere else you can copy the same summary and paste it into a chat.
+- **A feminine pitch band of 200-252 Hz** by default (VoiceTrainer ships 165-255 Hz). Settings changes it.
+- **Its own copies** of the shared look ([`shared/`](shared/)), so it doesn't load anything from the original's site.
+
+The links to the hosted app below go to the original.
 
 A browser-based voice training app for tracking **resonance** and **pitch**, aimed at people working toward a more feminine (or masculine) voice. In the vein of voiceduck.cc.
 
@@ -58,12 +66,16 @@ Everything runs in the browser; no audio leaves your machine (except the optiona
 ## Usage
 
 ```sh
-node build.js            # writes dist/VoiceTrainer.html (standalone) and dist/artifact.html
+node build.js            # writes dist/VoiceTrainer.html (standalone), dist/artifact.html and dist/claude.html
 ```
 
 Open `dist/VoiceTrainer.html` in a browser and allow microphone access, or use the hosted version above. Every push to `main` rebuilds and redeploys the hosted version via GitHub Actions.
 
 The footer shows which build you are running (commit and build time in your own time zone with UTC alongside, or `dev build` for the unbuilt source); tap it to copy the id into a bug report. The hosted page checks `version.json` (never from cache) when it opens or comes back to the front, and offers a reload when a newer deploy is out.
+
+### As a Claude Artifact
+
+Upload `dist/claude.html` as the Artifact's `index.html` with the `refclips/` folder beside it, and declare the capabilities `microphone`, `sample` (the coach), `speech` (Show words, Check words) and `downloads` (Save audio). Lyrics search, YouTube videos and Google Drive don't work there.
 
 ## Tests
 
@@ -71,6 +83,7 @@ The footer shows which build you are running (commit and build time in your own 
 node test/dsp.test.js       # pitch/formant/scoring checks on synthetic voices
 node test/natural.test.js   # the same analyzer tests with the natural practice voice
 node test/examples.test.js  # every reference example scores on target
+node test/coachsummary.test.js # what the Claude coach is told about a reading, and how its replies are read
 node test/coach.test.js     # live coaching cues point the right way
 node test/formants.test.js  # F1, F2, F3 each against the goal, live and pooled
 node test/reading.test.js   # syllable counting and tracking for reading along
@@ -126,6 +139,7 @@ Vowels and sibilant targets (measured formant data in `src/dsp.js`) and prosody 
 
 - `src/dsp.js` – pitch (YIN), LPC formants, sibilant analysis, vowel/resonance scoring
 - `src/synth.js` – synthetic voice for demos, reference examples and tests
+- `src/coach.js` – what Claude is told about a reading (no page code, tested in Node); `src/coach-ui.js` – the chat
 - `src/app.js`, `src/index.html`, `src/style.css` – UI
 - `data/` – practice content (see *Extending the app*)
 - `build.js` – inlines everything into a single HTML file

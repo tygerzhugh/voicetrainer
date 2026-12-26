@@ -1202,3 +1202,19 @@ a { color: var(--accent); }
   .dims.brief .dim-vs { font-size: 0.74rem; }
   .dims.brief .dim-lab .info-btn { margin-left: 2px; }
 }
+
+/* ===== Claude coach (coach-ui.js) ===== */
+.cc { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: var(--r); background: var(--sunk); }
+.cc .section-head { margin: 0; }
+.cc h4 { margin: 0; }
+.cc-log { display: grid; gap: 10px; }
+.cc-msg { max-width: 62ch; padding: 10px 14px; border-radius: var(--r); background: var(--surface); }
+.cc-msg.coach { justify-self: start; }
+.cc-msg p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cc-msg .btn { margin-top: 10px; width: auto; }
+.cc-msg.me { justify-self: end; background: var(--accent-soft); }
+.cc-status:empty { display: none; }
+.cc-form { display: flex; gap: 8px; align-items: flex-end; }
+.cc-form textarea { flex: 1; min-width: 0; font-size: 16px; }
+.cc-about summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+.cc-about textarea { width: 100%; margin: 8px 0 4px; font-size: 16px; }
