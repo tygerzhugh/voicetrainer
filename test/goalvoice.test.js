@@ -26,5 +26,14 @@ const ctx = { rec, goal: 'fem', band: [200, 252], res: [52, 75], vowelName: (k) 
 check(o.includes('A VOICE THEY CHOSE AS A GOAL') && o.includes('Pitch: goal voice 220 Hz, them 190 Hz (goal voice is 30 Hz higher)'), 'the coach gets the comparison');
 check(!C.opening(ctx).includes('A VOICE THEY CHOSE') && !/undefined|null|NaN/.test(o), 'no goal voice, no section');
 
+const m2 = Object.assign({}, m, { pitch: { mid: 240, p10: 185, p25: 215, p75: 262, p90: 330 }, res: 50, breath: 47, sibS: 58 }), z = G.zone([m, m2]), zr = Object.fromEntries(G.zoneRows(z).map(r => [r.key, r]));
+check(z.voices === 2 && z.span.pitch.join() === '220,240' && z.pitch.mid === 230 && G.pitchGoal(z).join() === '210,251', 'a zone runs from the lowest to the highest voice');
+check(zr.breath.close && !zr.res.close && !zr.sibS, 'it says where the voices agree, and skips what only one was read on');
+check(G.zone([m]) === null && G.zone([m, { pitch: null }]) === null, 'one voice is not a zone');
+const zb = Object.fromEntries(G.compare(rec, z).map(r => [r.key, r]));
+check(G.gapText(zb.pitch) === '30 Hz higher' && G.goalText(zb.pitch) === '220-240 Hz' && G.gapText(zb.res) === 'you\'re in it' && G.goalText(by.pitch) === '220 Hz', 'a reading is held against the zone\'s nearest edge');
+const zc = C.opening(Object.assign({ goalVoice: G.forCoach(rec, z) }, ctx));
+check(zc.includes('zone across 2 voices') && zc.includes('Resonance: zone 50-66, them 64 (inside the zone)') && zc.includes('differ a lot in') && !/undefined|null|NaN/.test(zc), 'the coach gets the zone');
+
 if (fails) { console.log(fails + ' failed'); process.exit(1); }
 console.log('all passed');
