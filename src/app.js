@@ -4700,14 +4700,23 @@
       care.textContent = `If you lose it while reading, stop, whisper "${fem ? 'hee' : 'huh'}", and pick up from that word. It should feel light. If your throat feels tight, scratchy or sore, stop, sip some water and do less.`;
       box.replaceChildren(ol, care);
     },
+    // the short version for one snippet (spottips.js)
+    tip(box, t) {
+      const ol = document.createElement('ol'); ol.className = 'prep-steps';
+      for (const s of t.steps) { const li = document.createElement('li'); li.textContent = s; ol.append(li); }
+      const more = t.notes.map(n => { const p = document.createElement('p'); p.className = 'small'; p.textContent = n; return p; });
+      box.replaceChildren(ol, ...more);
+    },
     paint() { this.steps($('rd-prep')); if (this.on) this.open(); },
     open() {
-      const box = $('reader-prep'), [lo, hi] = target(), body = document.createElement('div');
-      this.on = true; this.steps(body);
+      const box = $('reader-prep'), [lo, hi] = target(), body = document.createElement('div'), tip = spotTip();
+      this.on = true;
+      if (tip) this.tip(body, tip); else this.steps(body);
       const head = document.createElement('p'), row = document.createElement('div'), ready = document.createElement('button');
       head.className = 'small'; head.textContent = `Watch the resonance score above once you add voice: your goal is ${Math.round(lo)} to ${Math.round(hi)}. Nothing you do here is counted, and the passage starts from the top when you're ready.`;
-      row.className = 'btn-row'; ready.type = 'button'; ready.className = 'btn primary'; ready.id = 'prep-ready'; ready.textContent = 'I\'m ready, read from the start';
-      ready.addEventListener('click', () => { this.close(); if (Run.on) beginRun(); else Reader.restart(); $('reader-stage').focus({ preventScroll: true }); });
+      if (tip) head.textContent = 'A quick reset for this snippet. Your live numbers are above, and nothing you do here is counted.';
+      row.className = 'btn-row'; ready.type = 'button'; ready.className = 'btn primary'; ready.id = 'prep-ready'; ready.textContent = tip ? 'I\'m ready, try the snippet' : 'I\'m ready, read from the start';
+      ready.addEventListener('click', () => { this.close(); if (Run.on || Spot.cur) beginRun(); else Reader.restart(); if (Spot.cur) { Spot.cur.msg = ''; paintSpot(); } $('reader-stage').focus({ preventScroll: true }); });
       row.append(ready); box.replaceChildren(head, body, row);
       box.hidden = false; $('reader').classList.add('prepping'); $('reader-prep-btn').setAttribute('aria-expanded', 'true');
       Reader.stopListen(); box.scrollTop = 0; Reader.fitSheet();
@@ -6017,6 +6026,13 @@
     const w = n * (W + G) - G;
     return `<svg class="rs-bars" width="${w}" height="${H + 16}" viewBox="0 0 ${w} ${H + 16}" role="img" aria-label="Distance from your goal in the reading and each try"><line class="rs-base" x1="0" x2="${w}" y1="${H}" y2="${H}"/>${svg}</svg>`;
   }
+  // the quick reset for the open focus spot, going by the latest try, or by the reading before the first one
+  function spotTip() {
+    const S = Spot.cur; if (!S) return null;
+    const sp = S.spots[S.k], last = S.tries.length ? S.tries.at(-1).words : S.words.slice(sp.a, sp.b + 1);
+    const at = (ws) => ws.map(w => D.wordShortfall(w, focusOpts()));
+    return window.VTSpotTips.reset({ words: S.texts.slice(sp.a, sp.b + 1), gaps: at(last), why: sp.why, goal: state.goal, band: pitchBand(), vowels: (w) => D.wordVowels(w, PRON).keys });
+  }
   function paintSpot() {
     const S = Spot.cur, box = $('reader-spot'); if (!S) return;
     const sp = S.spots[S.k], why = sp.why, before = S.words.slice(sp.a, sp.b + 1);
@@ -6031,9 +6047,11 @@
       <div class="rs-cmp"><p class="small muted rs-cap">${S.tries.length ? `Each word: in the reading → try ${S.tries.length}` : 'Each word in the reading'} (${why === 'pitch' ? 'pitch' : why === 'resonance' ? 'resonance' : 'resonance · pitch'})</p><ul class="rs-words">${chips}</ul></div></div>
       ${S.tries.length && !Run.on && !S.msg ? `<p class="rs-verdict">${spotVerdict(c, sp, S.texts)}</p>` : ''}
       <p class="small rs-msg">${escapeHtml(showMsg)}</p>
+      ${c.gaps.at(-1) === 0 && S.tries.length ? '' : `<p class="small rs-tip">${escapeHtml(spotTip().hint)} <button type="button" class="linkish" id="rs-reset">Show the steps</button></p>`}
       <figure class="tvy" id="rs-tvy"></figure>
       <div class="btn-row">${Run.on ? '' : '<button type="button" class="btn sm primary" id="rs-again">Again</button>'}${S.spots.length > 1 ? `<button type="button" class="btn sm" id="rs-next">${S.k + 1 < S.spots.length ? 'Next spot' : 'First spot'}</button>` : ''}<button type="button" class="btn sm ghost" id="rs-done">Done</button></div>`;
     tvyAttach(TvY.spot, $('rs-tvy'));
+    if ($('rs-reset')) $('rs-reset').onclick = () => { Prep.open(); $('reader-prep').focus({ preventScroll: true }); };
     const again = $('rs-again'); if (again) again.onclick = () => { S.msg = ''; beginRun(); paintSpot(); };
     const next = $('rs-next'); if (next) next.onclick = () => { cancelRun(); S.k = (S.k + 1) % S.spots.length; loadSpot(); };
     $('rs-done').onclick = () => { $('reader-close').click(); };

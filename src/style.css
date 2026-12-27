@@ -681,7 +681,7 @@ a { color: var(--accent); }
 @media (max-width: 560px) { .fs-item { flex-direction: column; align-items: stretch; } .fs-btns { justify-content: flex-end; } }
 .reader-prep > p { margin: 0 0 12px; } .reader-prep .btn-row { margin-top: 12px; }
 .reader-prep { max-width: 780px; width: 100%; margin: 0 auto; min-height: 0; overflow-y: auto; } .reader-prep:focus { outline: none; }
-.reader.prepping { grid-template-rows: auto auto minmax(0, 1fr); }
+.reader.prepping, .reader.spot.prepping, .sheet-ui .reader.spot.prepping:not(.full) { grid-template-rows: auto auto minmax(0, 1fr); }
 .reader.prepping :is(.reader-track, .reader-stage, .reader-spot, #rh-hint, #reader-finish, #reader-listen, #reader-restart) { display: none; }
 .sheet-ui .reader:not(.full) .reader-prep { max-height: 46vh; }
 .prep-steps { margin: 0 0 10px; padding-left: 1.4em; display: grid; gap: 10px; max-width: 68ch; line-height: 1.5; }
@@ -711,10 +711,10 @@ a { color: var(--accent); }
 .rs-w.reached i, .rs-w.better i, .rs-w.on i { color: var(--good); }
 .rs-w.worse i { color: var(--warn); }
 .reader-spot .rs-verdict { margin: 0; font-size: 0.92rem; }
-.reader-spot .rs-msg { margin: 0; }
+.reader-spot .rs-msg, .reader-spot .rs-tip { margin: 0; }
 .reader-spot .rs-msg:empty { display: none; }
 .reader-spot .btn-row { margin: 0; }
-.reader.spot #reader-edit { display: none; }
+.reader.spot #reader-edit, .sheet-ui .reader.spot #rh-hint { display: none; }
 /* the spot panel is one more row above the passage */
 .reader.spot, .sheet-ui .reader.spot:not(.full) { grid-template-rows: auto auto auto auto minmax(0, 1fr); }
 

@@ -86,6 +86,7 @@ node test/dsp.test.js       # pitch/formant/scoring checks on synthetic voices
 node test/natural.test.js   # the same analyzer tests with the natural practice voice
 node test/examples.test.js  # every reference example scores on target
 node test/coachsummary.test.js # what the Claude coach is told about a reading, and how its replies are read
+node test/spottips.test.js  # the quick reset for a snippet: which word, and what it says
 node test/passage.test.js   # the word-by-word view: gaps, best moments, a picked part's numbers
 node test/goalvoice.test.js # goal voices: a clip measures like the voice it was made with, and the comparison
 node test/coach.test.js     # live coaching cues point the right way
@@ -145,6 +146,7 @@ Vowels and sibilant targets (measured formant data in `src/dsp.js`) and prosody 
 - `src/dsp.js` – pitch (YIN), LPC formants, sibilant analysis, vowel/resonance scoring
 - `src/synth.js` – synthetic voice for demos, reference examples and tests
 - `src/coach.js` – what Claude is told about a reading (no page code, tested in Node); `src/coach-ui.js` – the chat
+- `src/spottips.js` – the quick reset for a focus spot: which word to fix first and how (tested in Node)
 - `src/passage.js` – the numbers of the word-by-word view (tested in Node); `src/passage-ui.js` – the view and the kept clips
 - `src/goalvoice.js` – measuring and comparing a goal voice (tested in Node); `src/goalvoice-ui.js` – the list and the comparison; `src/clipstore.js` – where kept clips and goal voices are stored
 - `src/app.js`, `src/index.html`, `src/style.css` – UI
