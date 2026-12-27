@@ -166,6 +166,7 @@
     </div>
     <p class="muted rd-lead">Read a passage aloud; the highlight follows your voice.<button type="button" class="info-btn inline" data-info aria-controls="info-rd-lead" aria-describedby="info-rd-lead" aria-expanded="false" aria-label="How readings work">i</button><span class="info-pop" id="info-rd-lead" role="note" hidden>Pick a passage and read it aloud at your normal pace. The highlight follows your voice. Press <b>Finish</b> at the end to get your result; it is saved to the history for that passage.</span></p>
     <div id="rd-result" class="rd-result panel" hidden></div>
+    <details class="panel rd-prep"><summary>Resonance prep, before you read</summary><div id="rd-prep"></div></details>
     <ul id="rd-library" class="rd-library"></ul>
     <div id="rd-goals" class="panel rd-kept"></div>
     <div id="rd-kept" class="panel rd-kept" hidden></div>
@@ -244,6 +245,7 @@
       <label class="reader-field" id="reader-wpm-wrap" hidden><span>Words per minute <output id="reader-wpm-out">130</output></span><input type="range" id="reader-wpm" min="60" max="200" step="5" value="130"></label>
       <div class="btn-row reader-actions">
         <button type="button" class="btn primary" id="reader-finish" hidden>Finish</button>
+        <button type="button" class="btn" id="reader-prep-btn" aria-expanded="false" aria-controls="reader-prep">Prep</button>
         <button type="button" class="btn" id="reader-listen" aria-pressed="false">Hear it read</button>
         <button type="button" class="btn" id="reader-more" aria-expanded="false" hidden>More</button>
         <button type="button" class="btn" id="reader-voice-set">Voice settings</button>
@@ -265,6 +267,7 @@
       <span>Breath <b id="rh-breath">--</b></span>
       <span id="rh-hint" class="rh-hint"></span>
     </div>
+    <section id="reader-prep" class="reader-prep" aria-label="Resonance prep" tabindex="-1" hidden></section>
     <div id="reader-spot" class="reader-spot" aria-live="polite" hidden></div>
     <div class="reader-track" id="reader-track" aria-hidden="true"><div class="track-inner" id="track-inner"></div></div>
     <div class="reader-stage" id="reader-stage" tabindex="-1">

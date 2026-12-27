@@ -1196,7 +1196,7 @@
     }
     if (!gated && Run.on && Spot.cur) tvyPush(TvY.spot, fr);
     else if (d && TvY.drill.el) tvyPush(TvY.drill, fr);
-    if (Run.on && !gated) Run.frames.push({ i: Reader.idx, f0: fr.kind === 'voiced' ? fr.f0 : 0, res: frRes, u: frU, miss: frMiss, loose: frLoose || undefined, sib: frSib, k: Reader.idx === frWord ? frVowel : null,
+    if (Run.on && !gated && !Prep.on) Run.frames.push({ i: Reader.idx, f0: fr.kind === 'voiced' ? fr.f0 : 0, res: frRes, u: frU, miss: frMiss, loose: frLoose || undefined, sib: frSib, k: Reader.idx === frWord ? frVowel : null,
       t: performance.now(), kd: fr.kind === 'voiced' ? 'v' : fr.kind === 'fricative' ? 's' : fr.kind === 'silence' ? '.' : 'o', e: fr.ve, a: Math.round(200 * Math.log10(fr.rms + 1e-9)) / 10, F: fr.kind === 'voiced' ? fr.formants : null, rawF: fr.kind === 'voiced' ? fr.rawF : null, st: !!fr.steady, w: frWord, br: Number.isFinite(fr.breath) ? Math.round(fr.breath) : undefined });
     if (frameCount % 6 === 0) { renderCoach(); renderTractLive(); }
     if (d) updateDrill(d);
@@ -4679,6 +4679,46 @@
     setTimeout(() => $('drill-panel').scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
   }
 
+  // ---------------- resonance prep ----------------
+  // A short, unscored warm-up (data/prep.json), on the Readings page and over the passage in the reader. While it is open
+  // in the reader, nothing said counts toward the reading.
+  const Prep = {
+    on: false,
+    steps(box) {
+      const fem = state.goal === 'fem', by = (v) => (typeof v === 'string' ? v : fem ? v.feminine : v.masculine);
+      const ol = document.createElement('ol'); ol.className = 'prep-steps';
+      for (const p of DATA.prep) {
+        const li = document.createElement('li'), b = document.createElement('b'), def = p.drill && drillById(p.drill);
+        b.textContent = by(p.title) + '.'; li.append(b, ' ', by(p.how));
+        if (def) {
+          const go = document.createElement('button'); go.type = 'button'; go.className = 'linkish'; go.textContent = `Guided: ${def.title}`;
+          go.addEventListener('click', () => { this.close(); openDrill(def); }); li.append(' ', go);
+        }
+        ol.append(li);
+      }
+      const care = document.createElement('p'); care.className = 'small muted';
+      care.textContent = `If you lose it while reading, stop, whisper "${fem ? 'hee' : 'huh'}", and pick up from that word. It should feel light. If your throat feels tight, scratchy or sore, stop, sip some water and do less.`;
+      box.replaceChildren(ol, care);
+    },
+    paint() { this.steps($('rd-prep')); if (this.on) this.open(); },
+    open() {
+      const box = $('reader-prep'), [lo, hi] = target(), body = document.createElement('div');
+      this.on = true; this.steps(body);
+      const head = document.createElement('p'), row = document.createElement('div'), ready = document.createElement('button');
+      head.className = 'small'; head.textContent = `Watch the resonance score above once you add voice: your goal is ${Math.round(lo)} to ${Math.round(hi)}. Nothing you do here is counted, and the passage starts from the top when you're ready.`;
+      row.className = 'btn-row'; ready.type = 'button'; ready.className = 'btn primary'; ready.id = 'prep-ready'; ready.textContent = 'I\'m ready, read from the start';
+      ready.addEventListener('click', () => { this.close(); if (Run.on) beginRun(); else Reader.restart(); $('reader-stage').focus({ preventScroll: true }); });
+      row.append(ready); box.replaceChildren(head, body, row);
+      box.hidden = false; $('reader').classList.add('prepping'); $('reader-prep-btn').setAttribute('aria-expanded', 'true');
+      Reader.stopListen(); box.scrollTop = 0; Reader.fitSheet();
+    },
+    close() {
+      if (!this.on) return;
+      this.on = false; $('reader-prep').hidden = true; $('reader').classList.remove('prepping'); $('reader-prep-btn').setAttribute('aria-expanded', 'false');
+      Reader.fitSheet(); requestAnimationFrame(() => Reader.paintTrack());
+    },
+  };
+
   // ---------------- readings ----------------
   const Run = { on: false, text: null, maxIdx: 0, start: 0, frames: [], gates: null };
   // The reading's own audio, kept in this browser only so it can be saved (to share for troubleshooting). Never uploaded.
@@ -5460,7 +5500,7 @@
   }
   function beginRun() {
     const t = Reader.current; if (!t) return;
-    Player.stop();
+    Player.stop(); Prep.close();
     Run.on = true; Run.text = t; Run.maxIdx = 0; Run.start = Date.now(); Run.frames = [];
     if (Spot.cur) { const T = TvY.spot; T.live = []; T.frozen = false; T.cmp = null; T.you = null; }
     Words.resetHeard();
@@ -5630,6 +5670,7 @@
       ${isRef && clip ? `<p class="small">A neural voice (${escapeHtml(vv.name)}, Kokoro) reading this passage, made ahead of time and measured exactly the way your readings are. It sounds like a person, so its pitch moves and its vowels vary the way real speech does. Your own readings of this passage can show it as a dashed line: Compare with the neural voice.${infoHtml('About the neural voice reading', "Kokoro-82M, an open text-to-speech model, read each built-in passage once, and the model itself gave the moment each word starts, so the app knows where every word is. It reads in a feminine or a masculine voice, following the voice type in Voice settings; its pitch and resonance are its own. Your own passages use the demo voice, whose pitch and resonance you can set. Nothing here is saved.")}</p>`
         : isRef ? `<p class="small">The demo voice reading this passage at ${vv.pitch} Hz, resonance ${setRes} and brightness ${vv.bright} (${vv.style === 'natural' ? 'Natural' : 'Classic'}), measured exactly the way your readings are. Where a word reads far from what the voice was set to, the measuring falls short there, not the voice. Your own readings of this passage can show it as a dashed line: Compare with the demo voice.${infoHtml('About the demo voice reading', "The app makes this voice itself, from the passage's spelling and a pronunciation dictionary, so it knows exactly when each word starts and which vowels it should have. It is not a real speaker: its melody is simple and its consonants are rough, but its pitch and resonance are exactly what Voice settings asks for. Change those there and open this again to hear and measure another voice. Nothing here is saved.")}</p>`
         : `<p class="small muted">${rec.partial ? 'Read at least 70% of the passage for a reading to count in the trend.' : best != null ? (better(rec.resonance, best) || rec.resonance === best ? 'Your best resonance on this passage so far.' : `Your best on this passage is ${Math.round(best)}.`) : 'Your first full reading of this passage. Read it again another day to see the trend.'}</p>`}
+      ${isRef || rec.resonance == null || onTarget(Math.round(rec.resonance)) ? '' : `<p class="small rd-prep-tip">Resonance sat at ${Math.round(rec.resonance)}, and your goal is ${Math.round(lo)} to ${Math.round(hi)}. Two minutes of prep can help you find it again. <button type="button" class="btn sm" id="rd-prep-go">Prep, then read again</button></p>`}
       ${isRef ? '' : focusHtml(rec, spots)}
       ${isRef ? '' : '<div id="rd-coach"></div><div id="rd-goal"></div><div id="rd-words"></div>'}
       ${weak.length ? `<p class="small"><b>Vowels furthest from your target:</b> ${weak.map(([k, s]) => `<button type="button" class="chip" data-weak="${k}">${D.VOWEL_BY_KEY[k].cue.split(' ')[0]} ${Math.round(s)}</button>`).join(' ')} <span class="muted">Tap one to practise it.</span></p>` : ''}
@@ -5650,6 +5691,7 @@
         ask: (a, b, q) => coach.part(a, b, q), keep: (a, b, q, stats) => keepClip(rec, a, b, q, stats) });
     }
     box.querySelectorAll('[data-weak], [data-vm]').forEach(b => b.addEventListener('click', () => { const def = DRILLS.vowels.find(d => d.vowel === (b.dataset.weak || b.dataset.vm)); if (def) openDrill(def); }));
+    if ($('rd-prep-go')) $('rd-prep-go').onclick = () => { box.hidden = true; Player.stop(); startReading(rec.text); Prep.open(); };
     $('rd-again').onclick = () => { box.hidden = true; Player.stop(); startReading(rec.text); };
     $('rd-close').onclick = () => { box.hidden = true; Player.stop(); };
     if (!isRef) $('rd-discard').onclick = (e) => {
@@ -7382,7 +7424,7 @@
     // an open exercise was set up for the other goal (zones, examples, checker): start it again for this one
     if (state.drill) selectDrill(state.drill.def, true); else renderDrillGrid();
     if (state.plan) renderPlan();
-    renderSession(); renderReadings(); renderPracticeHistory(); renderHome();
+    renderSession(); renderReadings(); renderPracticeHistory(); renderHome(); Prep.paint();
     const rd = $('rd-result'); if (rd && !rd.hidden && rd.rec && rd.rec.goal !== goal) rd.hidden = true;
   }
   // everything that shows the target pitch band
@@ -7664,7 +7706,7 @@
     open: false, mode: 'voice', words: [], cum: [], idx: 0, tracker: new D.NucleusTracker(),
     paceT: 0, paceLast: 0, base: 0, size: 2, current: null, wasPause: false,
     frame(fr) {
-      if (!this.open || this.mode !== 'voice' || !this.words.length) return;
+      if (!this.open || this.mode !== 'voice' || !this.words.length || Prep.on) return;
       const now = performance.now();
       const hit = this.tracker.push(fr, now);
       if (hit) {
@@ -7922,7 +7964,7 @@
     tick() {
       if (!this.open) return;
       requestAnimationFrame(() => this.tick());
-      if (this.mode !== 'pace' || !this.words.length) { this.paceLast = performance.now(); return; }
+      if (this.mode !== 'pace' || !this.words.length || Prep.on) { this.paceLast = performance.now(); return; }
       const now = performance.now(), dt = now - this.paceLast; this.paceLast = now;
       this.paceT += dt;
       const w = this.words[this.idx];
@@ -8038,7 +8080,7 @@
       $('reader-stage').focus({ preventScroll: true });
     },
     hide() {
-      endSpots();
+      endSpots(); Prep.close();
       this.stopListen();
       this.open = false;
       this.layout();
@@ -8053,6 +8095,7 @@
       window.addEventListener('resize', () => { if (this.open) this.paintTrack(); });
       $('reader-close').addEventListener('click', () => { cancelRun(); this.hide(); });
       $('reader-finish').addEventListener('click', () => finishReading());
+      $('reader-prep-btn').addEventListener('click', () => { if (Prep.on) $('prep-ready').click(); else { Prep.open(); $('reader-prep').focus({ preventScroll: true }); } });
       try { this.full = localStorage.getItem('voicetrainer.readerfull') === '1'; } catch (e) {}
       $('reader-full').addEventListener('click', () => this.setFull(!this.full));
       $('reader-collapse').addEventListener('click', () => this.collapse(true));

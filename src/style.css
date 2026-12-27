@@ -679,6 +679,14 @@ a { color: var(--accent); }
 .fs-text q { font-weight: 600; }
 .fs-btns { display: flex; gap: 6px; flex-shrink: 0; }
 @media (max-width: 560px) { .fs-item { flex-direction: column; align-items: stretch; } .fs-btns { justify-content: flex-end; } }
+.reader-prep > p { margin: 0 0 12px; } .reader-prep .btn-row { margin-top: 12px; }
+.reader-prep { max-width: 780px; width: 100%; margin: 0 auto; min-height: 0; overflow-y: auto; } .reader-prep:focus { outline: none; }
+.reader.prepping { grid-template-rows: auto auto minmax(0, 1fr); }
+.reader.prepping :is(.reader-track, .reader-stage, .reader-spot, #rh-hint, #reader-finish, #reader-listen, #reader-restart) { display: none; }
+.sheet-ui .reader:not(.full) .reader-prep { max-height: 46vh; }
+.prep-steps { margin: 0 0 10px; padding-left: 1.4em; display: grid; gap: 10px; max-width: 68ch; line-height: 1.5; }
+.rd-prep summary { cursor: pointer; font-weight: 600; } .rd-prep .prep-steps { margin-top: 12px; }
+.rd-prep-tip .btn { margin-left: 4px; }
 .reader-spot { max-width: 1080px; width: 100%; margin: 0 auto; display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--accent); border-radius: var(--radius); background: var(--panel); }
 .reader-spot .rs-head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
 .reader-spot .rs-body { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: flex-start; }
