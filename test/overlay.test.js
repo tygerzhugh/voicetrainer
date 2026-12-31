@@ -24,4 +24,20 @@ say(1.5, (i) => 220 + 60 * Math.sin(i / 5)); check(S.place(p.live()) === 'in', '
 say(0.3, 0); say(0.5, 221); say(1, 0); say(0.1, 300); say(1, 0); say(1, 180); say(3, 0);
 check(p.live() === 0, 'quiet after two seconds');
 const s = p.summary(); check(s.phrases === 2 && Math.abs(s.high - 220) < 6 && s.low === 180 && s.inBand === 0.5, `short pauses join, blips are dropped: ${JSON.stringify(s)}`);
+
+const mk = (focus) => { const x = new S.Session(1 / 60, { focus }); let c = 0; const got = [], nud = [];
+  return { x, got, nud, say(sec, o) { for (let i = 0; i < sec * 60; i++) { c += 1 / 60; const p = x.push(c, o || {}); if (p) got.push(p); const n = x.nudge(c); if (n) nud.push([Math.round(c), n]); } } }; };
+let q = mk('pitch'); for (let i = 0; i < 4; i++) { q.say(3, { f0: 220, res: 60 }); q.say(1); }
+check(!q.nud.length, 'no nudge while in the zone');
+for (let i = 0; i < 12; i++) { q.say(3, { f0: 180, res: 60 }); q.say(1); }
+check(q.nud.length === 1 && q.nud[0][1] === 'low', `one nudge, then quiet: ${JSON.stringify(q.nud)}`);
+q.say(150); for (let i = 0; i < 4; i++) { q.say(3, { f0: 180 }); q.say(1); }
+check(q.nud.length === 2, 'a second nudge after the rest');
+q = mk('pitch'); q.say(12, { f0: 330 }); q.say(1); check(!q.nud.length && q.got.length === 2 && q.got[0].shout, 'shouting is not counted, and long speech is split');
+q = mk('resonance'); q.say(3, { f0: 220, res: 40 }); check(q.nud.length === 1 && q.nud[0][1] === 'dark', 'a resonance nudge');
+q = mk('off'); q.say(20, { f0: 150, res: 30 }); check(!q.nud.length, 'nudges can be off');
+const P = (f0, res, o = {}) => ({ a: 0, b: 3, f0, voiced: 2, inb: f0 >= 200 ? 0.6 : 0.1, res, ...o }), k = new S.Picks('pitch', [], [], 2); let grabs = 0;
+for (const z of [P(180, 60), P(222, 65), P(205, 50), P(226, 70), P(160, 60), P(226, 70, { clip: true }), P(330, 60, { shout: true }), P(226, 70, { voiced: 0.4 }), P(190, 60)]) k.offer(z, () => ++grabs);
+same([k.best.map((z) => z.p.f0), k.weak.map((z) => z.p.f0), grabs], [[226, 222], [160, 180], 5], 'best and weak picks, sound only taken when needed');
+check(S.weakScore(P(222, 60), 'pitch') === null && S.weakKind(P(222, 40), 'pitch') === 'dark', 'a good phrase is never a place to improve');
 if (fails) { console.log(fails + ' failed'); process.exit(1); }

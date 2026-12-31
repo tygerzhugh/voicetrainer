@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Voice session</title>
+<meta name="claude:search" content="Voice training companion for calls and tabletop nights. A person starts a session, sees a small live card with pitch and resonance, pauses it for character voices, gets gentle text nudges, and ends with a report of range, tone, a chart and replayable best and to-improve clips. Dark plum panels with a teal goal zone.">
+<script type="application/json" id="claude-artifacts-manifest">{"permissions":["overlay","shortcuts"]}</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Unbounded:wght@500;700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#16131b;--sunk:#231e2b;--line:#4a4256;--ink:#ede8f2;--muted:#b3aabd;--accent:#9aa6ff;--on:#10162f;--good:#4fd0ba;--off:#ffb066;--display:"Unbounded","Arial Rounded MT Bold",system-ui,sans-serif}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{height:100%}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,p,ol,ul{margin:0}h1{font:700 21px/1.15 var(--display);letter-spacing:-.02em}h2{font-size:16px}
+button,input{font:600 15px/1.2 "Instrument Sans",system-ui,sans-serif;color:var(--ink)}
+button{background:var(--bg);border:1px solid var(--line);border-radius:22px;min-height:44px;padding:8px 16px;cursor:pointer;app-region:no-drag}
+button:hover{border-color:var(--muted)}button:disabled{opacity:.5;cursor:default}:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+button.pri{background:var(--accent);border-color:var(--accent);color:var(--on)}[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+input{width:100%;min-height:44px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:16px;font-weight:500}
+.sm{font-size:14px;color:var(--muted)}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.view{max-width:560px;margin:auto;padding:18px;display:grid;gap:14px}
+.head{display:flex;justify-content:space-between;gap:12px;align-items:center;app-region:drag}
+.step{background:var(--sunk);border-radius:14px;padding:14px;display:grid;gap:10px}.step h2::after{content:attr(data-s);float:right;font-weight:600;font-size:14px;color:var(--good)}
+.step.bad h2::after{color:var(--off)}
+code{white-space:nowrap;background:var(--bg);border-radius:6px;padding:2px 7px;font-size:15px}
+#card{height:100%;padding:11px 13px;display:grid;gap:7px;align-content:center;app-region:drag;border:2px solid var(--line);user-select:none;max-width:360px;max-height:190px}
+#card[data-p=in]{border-color:var(--good)}#card[data-p=low],#card[data-p=high]{border-color:var(--off)}
+#card .row{justify-content:space-between;flex-wrap:nowrap}#hz{font:500 25px/1 var(--display);font-variant-numeric:tabular-nums}#card button{min-height:34px;padding:4px 12px;font-size:14px}
+.tr{position:relative;height:12px;border-radius:6px;background:#352f3e}.tr u{position:absolute;inset-block:0;background:#2a7a6e;border-radius:6px}.tr s{position:absolute;top:-4px;width:4px;height:20px;margin-left:-2px;border-radius:2px;background:#fff}
+[data-p=quiet] .tr s{opacity:.3}#word{font-weight:700;font-size:15px}#game{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+fieldset{border:0;margin:0;padding:0;display:grid;gap:8px}legend{padding:0 0 6px;font-weight:700}
+#card .mini{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center}#res{font-weight:700;font-size:15px;white-space:nowrap}
+#note{min-height:38px;border-radius:9px;font-size:14px;color:var(--muted);display:grid;align-content:center}#note.on{background:var(--off);color:#2a1500;font-weight:700;font-size:16px;padding:0 11px}
+#card[data-p=paused]{border-color:var(--accent)}
+#past{display:grid;gap:8px}#past button{display:flex;justify-content:space-between;gap:12px;text-align:left;border-radius:12px;width:100%}
+#report{max-width:900px;gap:22px}
+.clips{display:grid;grid-template-columns:1fr 1fr;gap:14px}.clip{border-radius:14px;padding:16px;display:grid;gap:11px;align-content:space-between;background:var(--sunk)}.clip.best{background:var(--accent);color:var(--on)}
+.clip h2,.sec h2{font:500 17px/1.2 var(--display)}.play{display:flex;gap:12px;align-items:center}.play button{width:52px;height:52px;border-radius:50%;padding:0;flex:none;display:grid;place-items:center;background:var(--ink);border:0;color:var(--on)}.best .play button{background:var(--on);color:#fff}.play svg{width:20px;height:20px}
+.wave{flex:1;display:flex;align-items:center;gap:2px;height:46px}.wave i{flex:1;background:currentColor;opacity:.35;border-radius:2px}.wave i.on{opacity:1}
+.clip .row button{background:transparent;color:inherit;border-color:currentColor;font-size:14px}.clip .row [aria-pressed=true]{background:var(--ink);color:var(--on)}.best .row [aria-pressed=true]{background:var(--on);color:#fff}
+.nums{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:12px}.nums b{display:block;font:500 clamp(19px,3.4vw,27px)/1.2 var(--display)}
+#chart{width:100%;height:200px;display:block;margin-top:14px}#chart text{fill:#cfc6d9;font:13px "Instrument Sans",sans-serif}
+#talk p{white-space:pre-wrap;max-width:68ch}
+@media(max-width:620px){.clips{grid-template-columns:1fr}.nums{grid-template-columns:1fr 1fr}}
+</style></head><body>
+
+<section class="view" id="setup"><div class="head"><h1>Voice session</h1><button id="quit" hidden>Quit</button></div>
+ <div class="step" id="unfinished" hidden><h2>You have an unfinished session</h2><p class="sm" id="un-say"></p><div class="row"><button class="pri" id="cont">Keep going</button><button id="un-rep">See the report</button></div></div>
+ <p id="intro">For DnD nights, calls or games. Audio stays on this computer. Wear headphones, so it doesn't measure your friends.</p>
+ <div class="step" id="s-app" hidden><h2>Float it over other windows</h2><p id="app-say"></p><button id="install" hidden></button></div>
+ <div class="step" id="s-mic"><h2>Microphone</h2><button id="mic">Turn on the microphone</button><p class="sm" id="mic-say" role="status"></p></div>
+ <div class="step" id="s-top" hidden><h2>Stay on top</h2><div class="row"><button id="top">Keep it on top</button><button id="normal" hidden>Use a normal window</button></div><p class="sm" id="top-say" role="status">The window reloads once. Then drag it by its heading.</p></div>
+ <div class="step"><fieldset><legend>Nudge me about</legend><div class="row" id="o-focus"></div></fieldset><fieldset><legend>Wording</legend><div class="row" id="o-words"></div></fieldset></div>
+ <button class="pri" id="go">Start the session</button>
+ <div id="past-box" hidden><h2 style="margin-bottom:8px">Past sessions</h2><div id="past"></div></div>
+</section>
+
+<section id="card" data-p="quiet" hidden><div class="row"><span id="word">Listening</span><div class="row"><button id="pause">Pause</button><button id="stop">Finish</button></div></div>
+ <div class="mini"><span id="hz">–</span><span id="res"></span></div>
+ <div class="tr" aria-hidden="true"><u style="left:36.4%;width:23.6%"></u><s id="dot"></s></div><div id="note" role="status"></div></section>
+
+<section class="view" id="report" hidden></section>
+
+<script>/*DSP*/</script><script>/*SESSION*/</script>
+<script>
+{
+const $=i=>document.getElementById(i),D=globalThis.VTDSP,S=globalThis.VSSES;
+const mem={get:k=>{try{return localStorage.getItem('vs.'+k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem('vs.'+k,v)}catch(e){}}};
+const code=e=>String(e&&e.message||e).split(':')[0],CLIP_HZ=24000,SAVE_MS=10000;
+const WORDS={Plain:{low:'Lift your pitch a little',high:'Let your pitch come down',dark:'Try a brighter resonance'},Playful:{low:'Psst. Up a floor!',high:'Easy, you’re on the roof',dark:'Small dog, not big dog'}};
+const TIP={low:'Try starting the line on a small “mmm”, then speak from that height.',high:'Let your shoulders drop and start the line a little lower.',dark:'Try the line again with a slight smile and your tongue a bit further forward.'};
+const FOCUS=[['pitch','Pitch'],['resonance','Resonance'],['off','Nothing']];
+let o={focus:FOCUS.some(f=>f[0]===mem.get('focus'))?mem.get('focus'):'pitch',words:WORDS[mem.get('words')]?mem.get('words'):'Plain'};
+let desk=null,onTop=false,stream=null,run=null,rec=null,sample=null;
+const show=v=>{for(const i of['setup','card','report'])$(i).hidden=i!==v};
+const mark=(id,text,bad)=>{const s=$(id);s.querySelector('h2').dataset.s=text;s.classList.toggle('bad',!!bad)};
+const place=async p=>{if(desk&&onTop)try{await desk.window.place(p)}catch(e){}};
+const BIG={width:480,height:740},SMALL={width:290,height:184},OPTS={frame:false,alwaysOnTop:true,backgroundColor:'#16131b',minWidth:200,minHeight:100,...BIG};
+const long=s=>{s=Math.round(s);const h=Math.floor(s/3600),m=Math.floor(s/60)%60;return h?`${h} h ${m} min`:m?`${m} min`:`${s} sec`};
+
+/* Sessions live in this browser's own database, so a reload or a crash loses at most ten seconds. */
+let dbp=null,lone=new Map();
+const db=()=>dbp||(dbp=new Promise((ok,no)=>{const q=indexedDB.open('voice-sessions',1);q.onupgradeneeded=()=>q.result.createObjectStore('s',{keyPath:'id'});q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)}));
+const tx=async(mode,f)=>{const d=await db();return new Promise((ok,no)=>{const t=d.transaction('s',mode),q=f(t.objectStore('s'));t.oncomplete=()=>ok(q&&q.result);t.onerror=t.onabort=()=>no(t.error)})};
+let storeOk=true;
+/* A clip's sound is written once, in a record of its own (id "c:<session>:<clip>"), so the regular save stays small. */
+const kept=new Map(),clipKey=(r,c)=>`c:${r.id}:${c.clip.id}`;
+const put=async r=>{lone.set(r.id,r);const have=kept.get(r.id)||new Set(),want=new Map([...r.best,...r.weak].map(c=>[clipKey(r,c),c.clip.pcm])),slim=l=>l.map(c=>({...c,clip:{id:c.clip.id,keep:c.clip.keep}}));
+ try{await tx('readwrite',s=>{for(const[k,pcm]of want)if(!have.has(k))s.put({id:k,pcm});for(const k of have)if(!want.has(k))s.delete(k);return s.put({...r,best:slim(r.best),weak:slim(r.weak)})});kept.set(r.id,new Set(want.keys()));storeOk=true}catch(e){storeOk=false}};
+const all=async()=>{let a=[];try{a=await tx('readonly',s=>s.getAll())}catch(e){}const snd=new Map(a.filter(x=>x.pcm).map(x=>[x.id,x.pcm])),m=new Map();
+ for(const r of a)if(!r.pcm){const fill=l=>l.filter(c=>snd.has(clipKey(r,c))).map(c=>({...c,clip:{...c.clip,pcm:snd.get(clipKey(r,c))}}));m.set(r.id,{...r,best:fill(r.best),weak:fill(r.weak)});if(!kept.has(r.id))kept.set(r.id,new Set([...snd.keys()].filter(k=>k.startsWith(`c:${r.id}:`))))}
+ for(const[k,v]of lone)m.set(k,v);return[...m.values()].sort((x,y)=>y.id-x.id)};
+
+/* microphone */
+const ask=()=>navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+const alive=()=>stream&&stream.getAudioTracks().some(t=>t.readyState==='live');
+async function mic(){if(alive())return true;
+ try{stream=await ask();mem.set('mic','1');mark('s-mic','On');$('mic-say').textContent='Using '+(stream.getAudioTracks()[0].label||'your default microphone')+'.';$('mic').hidden=true;return true}
+ catch(e){mark('s-mic','Off',1);$('mic').hidden=false;$('mic-say').textContent=e.name==='NotFoundError'?'No microphone was found. Plug one in and try again.':'The microphone was not allowed. If you just pressed Allow, the page may reload. Then press the button once more.';return false}}
+
+/* the session */
+async function start(old){$('go').disabled=$('cont').disabled=true;const ok=await mic();$('go').disabled=$('cont').disabled=false;if(!ok)return;
+ const ctx=new (window.AudioContext||window.webkitAudioContext)();if(ctx.state==='suspended')await ctx.resume().catch(()=>{});
+ const sr=ctx.sampleRate,hop=Math.round(sr/60),an=new D.Analyzer(sr);
+ rec=old||{id:Date.now(),dur:0,paused:0,phrases:[],best:[],weak:[],nudges:0,focus:o.focus,done:false};rec.focus=o.focus;rec.done=false;
+ const r=run={ctx,sr,an,hop,buf:new Float32Array(an.needed+4096),n:0,next:an.needed,base:rec.dur,ring:new D.SampleRing(sr*16),ses:new S.Session(hop/sr,{focus:o.focus,phrases:rec.phrases}),
+  picks:new S.Picks(o.focus,rec.best,rec.weak),paused:false,until:0,last:performance.now(),saved:0,dirty:false};
+ const proc=r.proc=ctx.createScriptProcessor(2048,1,1);proc.onaudioprocess=e=>block(r,e.inputBuffer.getChannelData(0));proc.connect(ctx.destination);hook(r);
+ r.watch=setInterval(()=>guard(r),3000);
+ show('card');$('note').className='';paintPause();place({anchor:'top_right',margin:24,...SMALL});
+ if(desk&&desk.globalShortcut)desk.globalShortcut.register('Alt+Shift+V',()=>toggle()).then(y=>{r.keys=y}).catch(()=>{});
+ save()}
+function hook(r){if(r.src)try{r.src.disconnect()}catch(e){}r.src=r.ctx.createMediaStreamSource(stream);r.src.connect(r.proc)}
+/* if the microphone drops out or the sound stops, get it back without ending the session */
+async function guard(r){if(run!==r||r.fixing)return;r.fixing=true;try{if(r.ctx.state!=='running')await r.ctx.resume();if(!alive()){r.lost=true;stream=await ask();if(run!==r){stream.getTracks().forEach(t=>t.stop());stream=null}else{hook(r);r.lost=false}}}catch(e){}r.fixing=false;if(run===r&&(r.lost||performance.now()-r.last>2500)){$('word').textContent='Microphone lost';$('note').className='';$('note').textContent='Trying to get it back…'}}
+/* All analysis runs in the audio callback, which keeps going while another window has the focus. */
+function block(r,x){if(run!==r)return;r.last=performance.now();const k=x.length;
+ if(r.paused){r.n+=k;r.next=r.n+r.an.needed;rec.paused+=k/r.sr;rec.dur=r.base+r.n/r.sr;r.ring.push(new Float32Array(k));tick(r);return}
+ r.buf.copyWithin(0,k);r.buf.set(x,r.buf.length-k);r.n+=k;r.ring.push(x);let peak=0;for(let i=0;i<k;i++)peak=Math.max(peak,Math.abs(x[i]));
+ while(r.next<=r.n){const end=r.buf.length-(r.n-r.next),q=r.an.analyze(r.buf.subarray(end-r.an.needed,end)),t=r.base+r.next/r.sr;let res=null;const v=q.kind==='voiced'&&q.f0>0;
+  if(v&&q.formants&&(q.stable||q.steady)){const c=D.classifyVowel(q.formants,D.VOWELS,q.f0);if(c.ok&&c.cost<.12)res=D.resScore(c.alpha)}
+  const p=r.ses.push(t,{f0:v?q.f0:0,res,breath:v?q.breath:null,peak});if(p)offer(r,p);
+  const kind=r.ses.nudge(t);if(kind){rec.nudges++;r.note=WORDS[o.words][kind];r.until=performance.now()+9000}
+  r.next+=r.hop}
+ rec.dur=r.base+r.n/r.sr;tick(r)}
+function offer(r,p){r.dirty=true;r.picks.offer(p,()=>{const x=r.ring.slice((p.a-r.base-.15)*r.sr,(p.b-r.base+.3)*r.sr);return x.length<r.sr*.5?null:{id:Math.round(p.a*1000),pcm:D.toPcm16(D.resample(x,r.sr,CLIP_HZ)),keep:false}})}
+function save(){const r=run;if(r)r.saved=performance.now();return rec?put(rec):null}
+function tick(r){const now=performance.now();if(now-r.saved>SAVE_MS)save();if(now-(r.shown||0)<90)return;r.shown=now;paint(r)}
+const clock=s=>{s=Math.floor(s);const h=Math.floor(s/3600);return(h?h+':'+String(Math.floor(s/60)%60).padStart(2,'0'):Math.floor(s/60))+':'+String(s%60).padStart(2,'0')};
+function paint(r){const n=$('note'),on=performance.now()<r.until&&!r.paused;n.className=on?'on':'';
+ if(r.paused){$('card').dataset.p='paused';$('word').textContent='Paused';$('hz').textContent='–';$('res').textContent='';n.textContent=`Not counting. Press Resume${r.keys?' or Alt+Shift+V':''} for your own voice.`;return}
+ const l=r.ses.live(r.base+r.n/r.sr),p=S.place(l.f0);$('card').dataset.p=p;$('word').textContent={quiet:'Listening',low:'Low',high:'High',in:'In your zone'}[p];
+ $('hz').textContent=l.f0?Math.round(l.f0)+' Hz':'–';$('res').textContent=l.res?'Resonance '+Math.round(l.res):'';if(l.f0)$('dot').style.left=Math.min(100,Math.max(0,(l.f0-120)/2.2))+'%';
+ n.textContent=on?r.note:clock(rec.dur)+(storeOk?'':' · not saving, keep this open')}
+function paintPause(){$('pause').textContent=run&&run.paused?'Resume':'Pause'}
+function toggle(){const r=run;if(!r)return;r.paused=!r.paused;if(r.paused){const p=r.ses.flush();if(p)offer(r,p)}else{r.an=new D.Analyzer(r.sr);r.buf.fill(0);r.next=r.n+r.an.needed}r.ses.rest();r.until=0;paintPause();paint(r)}
+async function finish(){const r=run;if(!r)return;const p=r.ses.flush();if(p)offer(r,p);run=null;r.proc.onaudioprocess=null;clearInterval(r.watch);if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;r.ctx.close().catch(()=>{});
+ if(desk&&desk.globalShortcut)desk.globalShortcut.unregisterAll().catch(()=>{});$('mic').hidden=false;mark('s-mic','');$('mic-say').textContent='';await put(rec);place({pin:'top_right',...BIG});report(rec)}
+
+/* report */
+const PLAY='<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 2l13 8-13 8Z" fill="currentColor"/></svg>',STOP='<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4h12v12H4Z" fill="currentColor"/></svg>';
+let cur=null,iB=0,iW=0,prev=null,au=new Audio(),btn=null,url=null;
+function hush(){au.pause();if(btn){btn.innerHTML=PLAY;btn.closest('.play').querySelectorAll('i').forEach(i=>i.classList.remove('on'));btn=null}if(url){URL.revokeObjectURL(url);url=null}}
+au.onended=hush;setInterval(()=>{if(btn&&au.duration){const a=btn.closest('.play').querySelectorAll('i'),k=au.currentTime/au.duration*a.length;a.forEach((e,i)=>e.classList.toggle('on',i<=k))}},80);
+function wav(pcm){const b=new ArrayBuffer(44+pcm.length*2),v=new DataView(b),w=(i,s)=>{for(let j=0;j<s.length;j++)v.setUint8(i+j,s.charCodeAt(j))};w(0,'RIFF');v.setUint32(4,36+pcm.length*2,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,CLIP_HZ,true);v.setUint32(28,CLIP_HZ*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,pcm.length*2,true);new Int16Array(b,44).set(pcm);return new Blob([b],{type:'audio/wav'})}
+const bars=pcm=>{const N=44,h=Math.floor(pcm.length/N),a=[];for(let i=0;i<N;i++){let m=0;for(let j=i*h;j<i*h+h;j++)m=Math.max(m,Math.abs(pcm[j]));a.push(m)}const t=Math.max(...a,1);return a.map(v=>`<i style="height:${Math.max(6,v/t*100).toFixed(0)}%"></i>`).join('')};
+async function report(r){hush();cur=r;iB=iW=0;prev=(await all()).find(x=>x.id<r.id&&x.phrases.length>5)||null;const s=S.summary(r.phrases),q=prev&&S.summary(prev.phrases),num=(b,t)=>`<div><b>${b}</b><span class="sm">${t}</span></div>`;
+ const was=(k)=>q&&q[k]!=null&&s[k]!=null?` Last time: ${Math.round(q[k])}.`:'';
+ $('report').innerHTML=`<div class="head"><h1>Your voice this session</h1></div><p class="sm">${long(r.dur)} long, ${long(s.talk)} of talking${r.paused>1?`, ${long(r.paused)} paused`:''}, ${r.nudges} nudge${r.nudges===1?'':'s'}.</p>
+ ${s.phrases?`<div class="clips"><article class="clip best" id="cb"></article><article class="clip" id="cw"></article></div>
+ <section class="sec"><h2>Range</h2><div class="nums">${num(Math.round(s.inBand*100)+'%','of phrases in your band')}${num(Math.round(s.usual)+' Hz','usual pitch')}${num(Math.round(s.low)+' Hz','lowest phrase')}${num(Math.round(s.high)+' Hz','highest phrase')}</div><svg id="chart" role="img" aria-label="Pitch of each phrase through the session, with your 200 to 252 hertz band"></svg></section>
+ <section class="sec"><h2>Tone</h2><div class="nums" style="grid-template-columns:1fr 1fr">${num(s.res==null?'–':Math.round(s.res),'Resonance. Your zone is 52 to 75, and higher is brighter.'+was('res'))}${num(s.breath==null?'–':Math.round(s.breath),'Breathiness. Higher is airier. Compare it only with your own sessions.'+was('breath'))}</div></section>
+ <section class="step" id="talk"><h2>Talk it over with Claude</h2><p class="sm">Sends the numbers, never the audio.</p><div class="row">${sample?'<button class="pri" id="coach">Coach me</button>':''}<button id="copy">Copy the numbers</button></div><p id="said" hidden></p></section>`:'<p>No clear phrases were picked up, so there is nothing to report. Check that the right microphone is the Windows default.</p>'}
+ <div class="row"><button class="pri" id="done">${r.done?'Back':'Done'}</button>${r.done?'':'<button id="more">Keep going</button>'}</div>${r.done?'':"<p class='sm'>Done deletes the clips you didn't keep. The numbers stay in this app.</p>"}`;
+ show('report');scrollTo(0,0);if(s.phrases){clips();chart();ro.disconnect();ro.observe($('chart'))}}
+function clips(){hush();const mk=(list,i,best)=>{const c=list[i];if(!c)return`<h2>${best?'MVP clip':'Place to improve'}</h2><p>${cur.done?'No clip was kept.':best?'No phrase was both clear and in your band this time.':'No clear phrase stood out as far from your goal.'}</p>`;const p=c.p,k=S.weakKind(p,cur.focus),facts=`${Math.round(p.f0)} Hz${p.res==null?'':', resonance '+Math.round(p.res)}`;
+  return`<h2>${best?'MVP clip':'Place to improve'}</h2><p>${best?`${facts}, ${clock(p.a)} in.`:`${facts}, ${clock(p.a)} in. ${TIP[k]}`}</p><div class="play"><button data-play="${best?'best':'weak'}" aria-label="Play ${best?'MVP clip':'place to improve'}">${PLAY}</button><div class="wave" aria-hidden="true">${bars(c.clip.pcm)}</div></div>
+  <div class="row"><button data-keep="${best?'best':'weak'}" aria-pressed="${!!c.clip.keep}">${c.clip.keep?'Kept':'Keep'}</button>${list.length>1?`<button data-next="${best?'best':'weak'}">Pick another</button>`:''}</div>`};
+ $('cb').innerHTML=mk(cur.best,iB,1);$('cw').innerHTML=mk(cur.weak,iW,0)}
+const ro=new ResizeObserver(()=>chart());
+function chart(){const s=$('chart');if(!s||!cur||s.clientWidth<120)return;const P=cur.phrases.filter(p=>!p.shout),W=s.clientWidth,H=200,L=50,B=26,f=P.map(p=>p.f0),lo=Math.min(170,...f)-8,hi=Math.max(260,...f)+8,X=t=>L+t/Math.max(cur.dur,1)*(W-L-10),Y=v=>10+(hi-v)/(hi-lo)*(H-B-10);
+ const line=P.map((p,i)=>[p.a,S.median(f.slice(Math.max(0,i-4),i+5))]),dot=(c,col)=>c?`<circle cx="${X(c.p.a)}" cy="${Y(c.p.f0)}" r="8" fill="${col}" stroke="#16131b" stroke-width="3"/>`:'';
+ s.innerHTML=`<rect x="${L}" y="${Y(252)}" width="${W-L-10}" height="${Y(200)-Y(252)}" fill="#143c37"/>${[252,200].map(v=>`<text x="${L-7}" y="${Y(v)+4}" text-anchor="end">${v}</text>`).join('')}${P.map((p,i)=>`<circle cx="${X(p.a).toFixed(1)}" cy="${Y(f[i]).toFixed(1)}" r="2.500" fill="${f[i]>=200&&f[i]<=252?'#4fd0ba':'#ffb066'}" opacity=".7"/>`).join('')}
+ <path d="${line.map((q,i)=>(i?'L':'M')+X(q[0]).toFixed(1)+' '+Y(q[1]).toFixed(1)).join('')}" fill="none" stroke="#fff" stroke-width="2"/>${dot(cur.best[iB],'#9aa6ff')}${dot(cur.weak[iW],'#ffb066')}<text x="${L}" y="${H-6}">Start</text><text x="${W-10}" y="${H-6}" text-anchor="end">${long(cur.dur)}</text>`}
+function numbers(){const r=cur,s=S.summary(r.phrases),n=6,rows=[];for(let i=0;i<n;i++){const a=r.dur*i/n,q=S.summary(r.phrases.filter(p=>p.a>=a&&p.a<r.dur*(i+1)/n));if(q.phrases)rows.push(`${clock(a)} on: ${q.phrases} phrases, usual ${Math.round(q.usual)} Hz, ${Math.round(q.inBand*100)}% in band${q.res==null?'':', resonance '+Math.round(q.res)}`)}
+ const c=(n,z)=>z?`${n}: ${Math.round(z.p.f0)} Hz${z.p.res==null?'':', resonance '+Math.round(z.p.res)}, at ${clock(z.p.a)}`:'';
+ return[`Voice session, ${long(r.dur)}, ${long(s.talk)} of talking, ${long(r.paused)} paused for character voices`,`Focus: ${r.focus}. Nudges: ${r.nudges}`,`Phrases: ${s.phrases}, usual ${Math.round(s.usual)} Hz, range ${Math.round(s.low)} to ${Math.round(s.high)} Hz, ${Math.round(s.inBand*100)}% in the 200 to 252 Hz band`,`Resonance ${s.res==null?'not measured':Math.round(s.res)} (goal zone 52 to 75), breathiness ${s.breath==null?'not measured':Math.round(s.breath)}`,...rows,c('Best clip',cur.best[iB]),c('Place to improve',cur.weak[iW])].filter(Boolean).join('\n')}
+async function coach(){const b=$('coach'),p=$('said');b.disabled=true;p.hidden=false;p.textContent='Thinking…';
+ try{const a=await sample(`You are a warm, practical voice coach for a trans woman or transfeminine person working on a feminine voice. They just finished a long social voice session, such as a DnD night on a call. You only have measurements, not audio, and they are rough. In under 120 words of plain text with no headings: say what went well, name the clearest pattern over the session, and give one thing to try next time. Do not treat an average voice as the goal. Long sessions tire the voice, so if it dropped later, suggest rest and water, and say to stop if anything hurts.\n\n${numbers()}`,{onText:t=>{p.textContent=t.text}});p.textContent=a.text}
+ catch(e){p.textContent=e&&e.text||'Claude could not answer here. Press Copy the numbers and paste them into a chat instead.'}b.disabled=false}
+
+async function home(){hush();cur=null;show('setup');opts();const a=await all(),un=a.find(r=>!r.done),old=a.filter(r=>r.done&&r.phrases.length).slice(0,8);
+ $('unfinished').hidden=!un;if(un){$('un-say').textContent=`From ${new Date(un.id).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}, ${long(un.dur)} so far.`;$('cont').onclick=()=>start(un);$('un-rep').onclick=()=>report(un)}
+ $('past-box').hidden=!old.length;$('past').innerHTML=old.map(r=>{const s=S.summary(r.phrases);return`<button data-id="${r.id}"><span>${new Date(r.id).toLocaleDateString([], {dateStyle:'medium'})}</span><span class="sm">${long(r.dur)}, usually ${Math.round(s.usual)} Hz</span></button>`}).join('');$('past').onclick=e=>{const b=e.target.closest('button');if(b)report(old.find(r=>r.id===+b.dataset.id))}}
+function opts(){$('o-focus').innerHTML=FOCUS.map(([v,n])=>`<button data-o="focus" data-v="${v}" aria-pressed="${o.focus===v}">${n}</button>`).join('');$('o-words').innerHTML=Object.keys(WORDS).map(v=>`<button data-o="words" data-v="${v}" aria-pressed="${o.words===v}">${v}</button>`).join('')}
+
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset,list=k=>cur[k],at=k=>k==='best'?iB:iW;
+ if(d.o){o[d.o]=d.v;mem.set(d.o,d.v);opts();document.querySelector(`[data-o="${d.o}"][data-v="${d.v}"]`).focus()}
+ else if(d.play){const same=btn===b;hush();if(!same){btn=b;b.innerHTML=STOP;url=URL.createObjectURL(wav(list(d.play)[at(d.play)].clip.pcm));au.src=url;au.play().catch(hush)}}
+ else if(d.keep){const c=list(d.keep)[at(d.keep)].clip;c.keep=!c.keep;b.textContent=c.keep?'Kept':'Keep';b.setAttribute('aria-pressed',c.keep);put(cur)}
+ else if(d.next){if(d.next==='best')iB=(iB+1)%cur.best.length;else iW=(iW+1)%cur.weak.length;clips();chart();document.querySelector(`[data-next=${d.next}]`).focus()}
+ else if(b.id==='coach')coach();
+ else if(b.id==='copy'){const t=numbers();navigator.clipboard.writeText(t).then(()=>{b.textContent='Copied'},()=>{$('said').hidden=false;$('said').textContent=t})}
+ else if(b.id==='done'){cur.done=true;for(const k of['best','weak'])cur[k]=cur[k].filter(c=>c.clip.keep);put(cur).then(home)}
+ else if(b.id==='more'){hush();start(cur)}});
+$('mic').onclick=mic;$('go').onclick=()=>start();$('stop').onclick=finish;$('pause').onclick=toggle;
+$('top').onclick=async()=>{try{const a=await desk.window.setOptions(OPTS);$('top-say').textContent=a.applied==='next_open'?'Saved. Quit the app and open it again.':'Reloading…'}catch(e){mark('s-top','Off',1);$('top-say').textContent=code(e)==='EPERM'?"That was not allowed. You can change it from the app's Permissions menu.":'That did not work ('+code(e)+'). Quit the app, open it again and retry.'}};
+$('normal').onclick=()=>desk.window.setOptions({}).catch(e=>{$('top-say').textContent='That did not work ('+code(e)+').'});
+$('quit').onclick=()=>{window.close();setTimeout(()=>{$('intro').textContent='To close this window, right-click it on the taskbar and choose Close window.'},600)};
+addEventListener('pagehide',()=>{if(run)save()});
+
+function icon(){const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');g.fillStyle='#4b2438';g.fillRect(0,0,256,256);g.fillStyle='#4fd0ba';g.fillRect(0,92,256,72);g.strokeStyle='#fff';g.lineWidth=18;g.lineCap=g.lineJoin='round';g.beginPath();g.moveTo(34,190);g.bezierCurveTo(90,190,90,110,140,122);g.bezierCurveTo(180,132,180,112,222,112);g.stroke();return c.toDataURL('image/png')}
+home();
+async function boot(){const use=n=>globalThis.claude?globalThis.claude.use(n).catch(()=>null):Promise.resolve(null);use('sample').then(s=>{sample=s});const d=await use('desktop');
+ if(d&&d.window){desk=d;$('s-top').hidden=$('quit').hidden=false;d.app.dock.setIcon(icon()).catch(()=>{});try{onTop=!!(await d.window.getOptions()).applied.alwaysOnTop}catch(e){}
+  if(onTop){mark('s-top','On');$('top').hidden=true;$('normal').hidden=false;$('top-say').textContent='Drag it by its heading.'}if(mem.get('mic')&&!run)mic();return}
+ const st=d&&d.install?await d.install.state().catch(()=>'unavailable'):'unavailable',b=$('install');$('s-app').hidden=false;
+ $('app-say').textContent=st==='installed'?'It is installed on this PC. Open the app to float it.':st==='available'?'Install it as its own app and the card stays on top of your call.':'In the Claude desktop app, open this page and choose Install as app. It also works right here in a browser tab, just not on top of other windows.';
+ if(st!=='unavailable'){b.hidden=false;b.textContent=st==='installed'?'Open the app':'Install as app';b.onclick=()=>(st==='installed'&&d.install.open?d.install.open():d.install.request()).then(x=>{if(x==='failed'||x==='unavailable')$('app-say').textContent="That did not work. Try Install as app in the page's own menu.";else if(x==='installed')$('app-say').textContent='Installing. Open Voice session from the Start menu.'}).catch(e=>{$('app-say').textContent='That did not work ('+code(e)+').'})}}
+boot();
+}
+</script></body></html>
