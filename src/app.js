@@ -5232,8 +5232,9 @@
     };
   }
   // Keeps the sound of words a to b as a clip of its own; resolves to what to tell the person
-  async function keepClip(rec, a, b, quote, stats) {
-    const got = await Replay.get(rec.id), span = got && got.tl && wordsSpan(got.tl, a, b);
+  async function keepClip(rec, a, b, quote, stats, tl) {
+    if (!tl) { const got = await Replay.get(rec.id); tl = got && got.tl; }
+    const span = tl && wordsSpan(tl, a, b);
     if (!span || Player.id !== rec.id || !Player.buf) return 'That part has no sound to keep.';
     const sr = Player.buf.sampleRate, x = Player.buf.getChannelData(0).slice(Math.floor(span[0] * sr), Math.ceil(span[1] * sr));
     return window.VTPassageUI.Kept.add({ id: 'k' + Date.now().toString(36), at: new Date().toISOString(), reading: rec.id, title: rec.title, quote, stats, blob: wavBlob([x], sr) });
@@ -5639,7 +5640,7 @@
       vowelName: (k) => { const v = D.VOWEL_BY_KEY[k]; return v ? `"${v.cue.split(' ')[0]}" as in ${v.word}` : k; },
       why: (i) => noResWhy(rec.byWord[i][0], rec.byWord[i][1], null),
       exercises: GROUPS.flatMap(g => PRACTICE[g.key].map(d => ({ id: d.id, name: name(d) }))),
-      ids: new Set(Data.d.readings.map(r => r.id)),
+      ids: { has: (id) => id[0] === 'v' || Data.d.readings.some(r => r.id === id) }, // v...: a recording, which forgets its own chat
       get goalVoice() { const g = window.VTGoalUI.picked(); return g ? window.VTGoal.forCoach(rec, g.m) : ''; },
       notes: () => Data.setting('coachNotes') || '', setNotes: (t) => Data.setting('coachNotes', t),
       open: (id) => { const d = drillById(id); if (d) { Player.stop(); openDrill(d); } } };
@@ -5647,6 +5648,7 @@
   // A reading's result, or (rec.ref) the demo voice's measured reading of a passage. opt.ref: the demo voice's
   // measured reading of the same words, drawn as a dashed reference; opt.keep: redrawn in place (no scroll).
   function showReadingResult(rec, msg, opt = {}) {
+    window.VTRecordingUI.close();
     const box = $('rd-result'); box.hidden = false; box.rec = rec; box.cue = null; box.tlJump = null; box.refToken = null;
     Player.stop();
     if (!rec) { box.innerHTML = `<p>${msg}</p><div class="btn-row"><button type="button" class="btn sm" id="rd-close">Close</button></div>`; $('rd-close').onclick = () => { box.hidden = true; }; return; }
@@ -7456,6 +7458,7 @@
     const rd = $('rd-result'); if (rd && !rd.hidden && rd.rec) showReadingResult(rd.rec);
   }
   // ---- goal voices (goalvoice-ui.js): someone else's clip, measured the way readings are ----
+  const RECS_HOW = 'A recording of you talking (a voice message, a call, a game) turned into text on this device and measured like a reading. A mark shows where the middle of a whole line moved well away from where your voice had settled: about 2.5 semitones of pitch, 9 points of resonance or 11 of breathiness. Smaller wobbles are normal speech and aren\'t marked. It works with English, up to 10 minutes, and best with one person close to the microphone: another voice, music or game sound gets written down and measured too. Some words will be wrong. The last 10 recordings are kept in this browser. Nothing is uploaded; your coach gets the text and numbers only if you ask.';
   const GOAL_KEEP_HZ = 24000; // kept clips' sample rate: enough to hear an s, half the space
   const GOAL_HOW = 'A clip of someone else, measured the way your readings are: pitch, resonance, breathiness and "s" brightness. Pick Compare and it appears next to your readings, as a dashed line in the word graphs, and your coach gets its numbers (never the clip or its name). A screen recording of a video works too: pick the part with the voice, up to a minute and a half. Choose one person talking, close to the microphone. Music, echo or a second voice throws the measuring off. With two or more voices, you also get the zone they share, and can compare with that instead. The clip stays in this browser and goes when you delete it. Voices differ in size, so treat it as a direction rather than something to match exactly. Its pitch can sit outside your own pitch goal, which stays as it is unless you change it.';
   // The sound of an audio or video file as one channel
@@ -7466,6 +7469,28 @@
     const x = new Float32Array(b.length);
     for (let c = 0; c < b.numberOfChannels; c++) { const y = b.getChannelData(c); for (let i = 0; i < x.length; i++) x[i] += y[i] / b.numberOfChannels; }
     return { x, fs: b.sampleRate };
+  }
+  // ---- Your recordings (recording-ui.js) ----
+  const REC_LEAD = 0.06; // the speech model places a word a little after it starts
+  // Measures a transcribed recording like a reading, word by word; resolves to { rec, tl }
+  function measureRecording(x, fs, words, tell) {
+    const texts = words.map(w => w.text), starts = words.map((w, i) => Math.max(i ? words[i - 1].b - REC_LEAD : 0, w.a - REC_LEAD)), ends = words.map((w, i) => Math.max(starts[i] + 0.04, w.b));
+    const it = D.analyzeReadingSteps(x, fs, texts, starts.map((a, i) => [a, ends[i]]), PRON, 200);
+    return new Promise((done, fail) => {
+      const step = () => {
+        try {
+          const t0 = performance.now(); let r;
+          do r = it.next(); while (!r.done && performance.now() - t0 < 40);
+          if (!r.done) { tell(r.value); return setTimeout(step, 0); }
+          // a pause belongs to no word: what is heard there (another voice, a chair) shouldn't count for the word before it
+          const out = r.value, fr = out.frames.filter(f => f.t / 1000 <= ends[f.i] + 0.15 && f.t / 1000 >= starts[f.i] - 0.1);
+          const { tl, x: snd, fs: rate, ref, voice, ...rec } = refRecord({ k: '', t: { id: '', title: '' }, words: texts, starts, ends, x, fs, voice: null }, Object.assign({}, out, { frames: fr, pitch: fr.filter(f => f.f0 > 0).map(f => f.f0) }));
+          rec.heard = true; rec.bw = D.wordReport(fr, texts.length).map(w => (Number.isFinite(w.b) ? Math.round(w.b * 10) / 10 : null));
+          done({ rec, tl: { ws: tl.ws, we: ends.map(b => Math.round(b * 1000)), dur: Math.round(x.length / fs * 1000) } });
+        } catch (e) { fail(e); }
+      };
+      step();
+    });
   }
   // Some browsers can play a video whose sound they won't decode on its own: play it silently and take the sound as it comes
   const LISTEN_MAX_S = 180;
@@ -8226,6 +8251,15 @@
       chosen: () => Data.setting('goalVoice') || null, choose: (id) => Data.setting('goalVoice', id),
       changed: () => { const b = $('rd-result'); if (!b.hidden && b.rec && !b.rec.ref) showReadingResult(b.rec, null, { keep: true }); },
       band: pitchBand, setBand: goalVoiceBand,
+    });
+    window.VTRecordingUI.init($('rd-recs'), {
+      about: infoHtml('About your recordings', RECS_HOW), decode: decodeGoalClip, resample: D.resample, wav: (x, fs) => wavBlob([D.resample(x, fs, GOAL_KEEP_HZ)], GOAL_KEEP_HZ), measure: measureRecording,
+      goals: () => ({ goal: state.goal, pitch: pitchBand(), res: target(), breath: breathBand() }),
+      coach: (host, rec, byLine) => window.VTCoachUI.mount(host, Object.assign(Object.defineProperties({}, Object.getOwnPropertyDescriptors(coachContext(rec, [], []))), { byLine })),
+      player: async (v) => ((await Player.load(v.id, v.blob)) ? passagePlayer(v.rec, v.tl) : null),
+      keep: (v, a, b, quote, stats) => keepClip(v.rec, a, b, quote, stats, v.tl),
+      forget: (id) => window.VTCoachUI.forget(id),
+      opened: () => { $('rd-result').hidden = true; }, // one coach and one recording at a time
     });
     Sing.init();
     Texts.sync();

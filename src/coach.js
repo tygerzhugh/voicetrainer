@@ -3,7 +3,8 @@
 (function (root) {
   const fin = (x) => typeof x === 'number' && Number.isFinite(x);
   const r0 = (x) => (fin(x) ? Math.round(x) : null);
-  const HISTORY_MAX = 5, REPLY_KEEP = 700, NOTES_MAX = 1500;
+  const HISTORY_MAX = 5, REPLY_KEEP = 700, HEARD_WORDS = 300, // a longer recording goes to Claude line by line only
+     NOTES_MAX = 1500;
   // A word this far from the reading's middle pitch is more likely an octave slip than the voice
   const SLIP_UP = 1.75, SLIP_DOWN = 0.57;
   const slipped = (p, mid) => fin(p) && fin(mid) && (p > mid * SLIP_UP || p < mid * SLIP_DOWN);
@@ -47,10 +48,11 @@
     .concat(r0(r.breath) != null ? [`breathiness ${r0(r.breath)}`] : []).join(', ');
 
   // c: { rec, goal: 'fem' | 'masc', band: [lo, hi] Hz, res: [lo, hi], spots: [{ a, b }], history: earlier readings of
-  //      this passage (oldest first), vowelName: (key) => text, goalVoice: the goal voice's numbers (goalvoice.js forCoach) or '', why: (i) => text }
+  //      this passage (oldest first), byLine: for a recording (rec.heard), its lines from recording.js forCoach, vowelName: (key) => text, goalVoice: the goal voice's numbers (goalvoice.js forCoach) or '', why: (i) => text }
   function summary(c) {
     const { rec } = c, rows = wordRows(rec, c.why), share = bandShare(rows, c.band), out = [];
-    out.push(`Passage: ${rec.title}`, `Read: ${rec.cover}% of it in ${rec.seconds} seconds${rec.partial ? ' (a partial reading)' : ''}`);
+    if (rec.heard) out.push(`A recording of them talking, ${rec.seconds} seconds long`);
+    else out.push(`Passage: ${rec.title}`, `Read: ${rec.cover}% of it in ${rec.seconds} seconds${rec.partial ? ' (a partial reading)' : ''}`);
     out.push(`Their pitch band: ${c.band[0]}-${c.band[1]} Hz. Their resonance goal: ${c.res[0]}-${c.res[1]}, ${c.goal === 'masc' ? 'darker' : 'brighter'} is also fine.`);
     out.push('', 'OVERALL');
     out.push(rec.pitchMedian != null ? `Pitch: middle ${rec.pitchMedian} Hz, mostly ${rec.pitchP10}-${rec.pitchP90} Hz` : 'Pitch: not read');
@@ -63,7 +65,9 @@
     if (vm.length) out.push('', 'RESONANCE BY VOWEL, lowest first', ...vm.map(v => `${c.vowelName(v.k)}: ${r0(v.s)}${v.words.length ? ` (in ${v.words.join(', ')})` : ''}`));
     const spots = (c.spots || []).filter(s => rows[s.a] && rows[s.b]);
     if (spots.length) out.push('', 'STRETCHES FURTHEST FROM THEIR GOAL', ...spots.map(s => `"${rows.slice(s.a, s.b + 1).map(r => r.word).join(' ')}"`));
-    if (rows.length) out.push('', 'WORD BY WORD, in reading order', ...rows.map(wordLine));
+    if (rec.heard) out.push('', 'LINE BY LINE, the middle of each line, with CHANGE where the voice moved well away from where it had settled', c.byLine);
+    if (rows.length && rows.length <= (rec.heard ? HEARD_WORDS : Infinity)) out.push('', 'WORD BY WORD, in reading order', ...rows.map(wordLine));
+    if (rec.heard) return out.join('\n');
     const hist = (c.history || []).slice(-HISTORY_MAX);
     out.push('', 'EARLIER READINGS OF THIS PASSAGE', ...(hist.length ? hist.map(r => `${String(r.at).slice(0, 10)}: ${headline(r)}`) : ['none']));
     return out.join('\n');
@@ -71,15 +75,17 @@
 
   // The first message: who Claude is here, how to read the numbers, then the reading itself. Each request carries it
   // whole, because the page's connection to Claude keeps nothing between calls.
-  function opening(c, ask = 'Coach me on this reading.') {
+  function opening(c, ask = c.rec.heard ? 'Coach me on this recording.' : 'Coach me on this reading.') {
     const notes = String(c.notes || '').trim().slice(0, NOTES_MAX), before = String(c.lastAdvice || '').trim().slice(0, REPLY_KEEP);
-    return `You are a voice coach for trans voice training, talking with someone who has just read a passage aloud in a practice app. Their goal is a ${c.goal === 'masc' ? 'masculine' : 'feminine'} voice on their own terms.
+    return `You are a voice coach for trans voice training, talking with someone who has just ${c.rec.heard ? 'shared a recording of themselves talking, measured by' : 'read a passage aloud in'} a practice app. Their goal is a ${c.goal === 'masc' ? 'masculine' : 'feminine'} voice on their own terms.
 
 How to coach:
 - Start with something specific that worked, then the one change most worth trying next, and say exactly how to do it with their mouth, throat or breath. One thing at a time.
 - Point to their actual words and numbers. Never invent a number or claim to have heard them: you only have the app's measurements, not audio.
 - Be warm, direct and brief: under 130 words unless they ask for more. Plain text only, with no headings, lists or markdown.
-- If there is an earlier reading or earlier advice, say what changed. Small differences (under about 4 resonance points or 5 Hz) are noise.
+${c.rec.heard ? `- The words are an automatic transcript, so some are wrong. Coach how they sounded, not what they said, and don't comment on the content or on anyone they mention.
+- Everyday talk isn't a reading: people drift, laugh and trail off. Look for what the lines on their goal have in common, and what was going on when it changed.
+` : ''}- If there is an earlier reading or earlier advice, say what changed. Small differences (under about 4 resonance points or 5 Hz) are noise.
 - Don't treat an average voice as the goal, don't predict how strangers will hear them, and never call their voice wrong or bad.
 - If they mention pain, burning, hoarseness or strain, tell them to stop and rest, and to see a doctor or voice therapist if it lasts. Don't suggest pushing through or getting louder or higher.
 - If there is a goal voice, use it as a direction: name the one difference most worth exploring. It may sit outside their pitch band; both are theirs to choose, so say which one a tip is for. For a husky or airy quality, suggest easy airflow and never squeezing, growling or forcing rasp. Never ask them to copy it exactly, and remember that a different microphone, room or script moves the numbers too.

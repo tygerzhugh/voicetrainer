@@ -76,7 +76,7 @@
       }
       if (busy()) { foot.append(button('btn sm', 'Stop', () => { const l = live; live = null; if (l) l.abort.abort(); note = ''; paint(); })); return; }
       if (!turns.length) {
-        if (!note) status.textContent = 'Claude gets this reading\'s words and numbers, never your audio.';
+        if (!note) status.textContent = x.rec.heard ? 'Claude gets this recording\'s transcript and numbers, never the audio. Leave out anything you\'d rather not share.' : 'Claude gets this reading\'s words and numbers, never your audio.';
         foot.append(button('btn primary', 'Coach me', () => ask()));
         return;
       }
@@ -99,7 +99,7 @@
         const sample = await window.claude.use('sample');
         if (!mine()) return;
         if (!sample) { live = null; note = 'Claude can\'t be reached from here. Open this page on claude.ai in a web browser.'; paint(); return; }
-        note = status.textContent = 'Your coach is looking at your reading…';
+        note = status.textContent = `Your coach is looking at your ${x.rec.heard ? 'recording' : 'reading'}…`;
         const res = await sample(C.messages(ctx(), turns), { cache: false, signal: me.abort.signal,
           onText: ({ text }) => { if (!mine()) return; if (!wip.isConnected) { log.hidden = false; log.append(wip); } p.textContent = C.readReply(text, ids).text; } });
         if (!mine()) return;

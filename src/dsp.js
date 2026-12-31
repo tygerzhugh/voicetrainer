@@ -1962,7 +1962,7 @@
       const fr = an.analyze(x.subarray(0, end)), tc = end / fs - REF_LAG;
       while (wi + 1 < spans.length && spans[wi + 1][0] <= tc + 0.01) wi++; // the word being said, as a highlight would have it
       const i = Math.max(0, wi), f = { i, f0: fr.kind === 'voiced' ? fr.f0 : 0, res: NaN, u: NaN, miss: false, sib: NaN, k: null,
-        t: Math.round(tc * 1000), e: fr.ve, a: Math.round(200 * Math.log10(fr.rms + 1e-9)) / 10, F: fr.kind === 'voiced' ? fr.formants : null, rawF: fr.kind === 'voiced' ? fr.rawF : null, st: !!fr.steady, w: i };
+        t: Math.round(tc * 1000), e: fr.ve, a: Math.round(200 * Math.log10(fr.rms + 1e-9)) / 10, F: fr.kind === 'voiced' ? fr.formants : null, rawF: fr.kind === 'voiced' ? fr.rawF : null, st: !!fr.steady, w: i, br: Number.isFinite(fr.breath) ? Math.round(fr.breath) : undefined };
       const w = wv[i];
       if (fr.kind === 'voiced') {
         out.pitch.push(fr.f0);

@@ -25,7 +25,7 @@ function stampSource(text, st) {
 }
 if (require.main !== module) { module.exports = { stamp, stampSource }; return; }
 const st = stamp(gitSha(), new Date());
-for (const [mark, file] of [['/*STYLE*/', 'style.css'], ['/*DSP*/', 'dsp.js'], ['/*SYNTH*/', 'synth.js'], ['/*COACH*/', 'coach.js'], ['/*COACHUI*/', 'coach-ui.js'], ['/*CLIPSTORE*/', 'clipstore.js'], ['/*GOALVOICE*/', 'goalvoice.js'], ['/*GOALVOICEUI*/', 'goalvoice-ui.js'], ['/*SPOTTIPS*/', 'spottips.js'], ['/*PASSAGE*/', 'passage.js'], ['/*PASSAGEUI*/', 'passage-ui.js'], ['/*APP*/', 'app.js']]) {
+for (const [mark, file] of [['/*STYLE*/', 'style.css'], ['/*DSP*/', 'dsp.js'], ['/*SYNTH*/', 'synth.js'], ['/*COACH*/', 'coach.js'], ['/*COACHUI*/', 'coach-ui.js'], ['/*CLIPSTORE*/', 'clipstore.js'], ['/*GOALVOICE*/', 'goalvoice.js'], ['/*GOALVOICEUI*/', 'goalvoice-ui.js'], ['/*SPOTTIPS*/', 'spottips.js'], ['/*PASSAGE*/', 'passage.js'], ['/*PASSAGEUI*/', 'passage-ui.js'], ['/*TRANSCRIBE*/', 'transcribe.js'], ['/*ASR*/', 'asr.js'], ['/*RECORDING*/', 'recording.js'], ['/*RECORDINGUI*/', 'recording-ui.js'], ['/*APP*/', 'app.js']]) {
   page = page.split(mark).join(stampSource(src(file), st).replace(/<\/script/gi, '<\\/script'));
 }
 for (const [mark, file] of [['/*THEME*/', 'theme.css'], ['/*THEMESWITCH*/', 'theme-switch.js']]) {
@@ -43,4 +43,8 @@ fs.writeFileSync(path.join(__dirname, 'dist', 'claude.html'), '<!DOCTYPE html>\n
   + `<meta name="claude:search" content="${about}">\n<style>body{margin:0}[hidden]{display:none!important}</style>\n</head>\n<body>\n` + page.replace('<title>VoiceTrainer</title>\n', '') + '\n</body>\n</html>\n');
 // The live page fetches this (uncached) to tell when a newer deploy is out
 fs.writeFileSync(path.join(__dirname, 'dist', 'version.json'), JSON.stringify(st) + '\n');
+// The worker behind "Your recordings"; the speech model itself comes from scripts/get-asr.sh
+fs.mkdirSync(path.join(__dirname, 'dist', 'asr'), { recursive: true });
+fs.writeFileSync(path.join(__dirname, 'dist', 'asr', 'worker.js'), src('asr-worker.js'));
+fs.writeFileSync(path.join(__dirname, 'dist', 'asr', 'transcribe.js'), src('transcribe.js'));
 console.log('built', st.build, page.length, 'bytes');

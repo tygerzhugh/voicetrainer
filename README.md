@@ -4,6 +4,7 @@ A fork of [petravanta/voicetrainer](https://github.com/petravanta/voicetrainer) 
 
 - **Coach me**: finish a reading and talk it over with Claude. Claude gets the reading's words and numbers (pitch, resonance and breathiness per word), your earlier readings of that passage and whatever you write under **What your coach should know about you**. It never gets audio. It can point you to one of the app's exercises. Chats stay in your browser. It works when the page is opened as an Artifact on claude.ai; anywhere else you can copy the same summary and paste it into a chat.
 - **Your reading, word by word**: the passage as text with pitch, resonance, breathiness and s/sh brightness drawn under every word, the stretches that went best and the ones to work on marked. Tap a word, or two to pick a stretch, then play it, loop it, keep it as a clip or ask the coach about just that part. Kept clips (up to 30) stay in your browser.
+- **Your recordings**: add a recording of yourself talking (up to 10 minutes) and get a transcript, made on your own device, that marks where pitch, resonance or tone changed. Tap a line to hear it and see each word's numbers, loop it, keep it, or ask the coach about it. The speech model isn't in this repository: run `scripts/get-asr.sh` after `node build.js` to put it in `dist/asr/` (about 147 MB), and serve that folder next to the page. Without it, this section says there is no model.
 - **Goal voices**: add a clip of a voice you like (up to 90 seconds of one person talking) and it is measured the way your readings are. Readings then show how far apart you are, the word graphs get its line, and the coach gets its numbers, never the clip or its name. With two or more, the page shows the zone they share (where they agree and where they differ), which you can compare with instead. You can make a voice's or the zone's usual pitch range your pitch goal. Clips stay in your browser; don't add them to this repository.
 - **A feminine pitch band of 200-252 Hz** by default (VoiceTrainer ships 165-255 Hz). Settings changes it.
 - **Its own copies** of the shared look ([`shared/`](shared/)), so it doesn't load anything from the original's site.
@@ -87,6 +88,8 @@ node test/natural.test.js   # the same analyzer tests with the natural practice 
 node test/examples.test.js  # every reference example scores on target
 node test/coachsummary.test.js # what the Claude coach is told about a reading, and how its replies are read
 node test/spottips.test.js  # the quick reset for a snippet: which word, and what it says
+node test/transcribe.test.js # recordings to words, without the model: mel bands, where long ones are cut, reading its answer
+node test/recording.test.js # a recording's transcript: its lines, and which changes of voice get marked
 node test/passage.test.js   # the word-by-word view: gaps, best moments, a picked part's numbers
 node test/goalvoice.test.js # goal voices: a clip measures like the voice it was made with, and the comparison
 node test/coach.test.js     # live coaching cues point the right way
@@ -147,6 +150,7 @@ Vowels and sibilant targets (measured formant data in `src/dsp.js`) and prosody 
 - `src/synth.js` – synthetic voice for demos, reference examples and tests
 - `src/coach.js` – what Claude is told about a reading (no page code, tested in Node); `src/coach-ui.js` – the chat
 - `src/spottips.js` – the quick reset for a focus spot: which word to fix first and how (tested in Node)
+- `src/recording.js` – a recording's lines and marked changes (tested in Node); `src/recording-ui.js` – Your recordings; `src/transcribe.js` – sound to model input and model output to words (tested in Node); `src/asr.js` and `src/asr-worker.js` – fetching and running the speech model
 - `src/passage.js` – the numbers of the word-by-word view (tested in Node); `src/passage-ui.js` – the view and the kept clips
 - `src/goalvoice.js` – measuring and comparing a goal voice (tested in Node); `src/goalvoice-ui.js` – the list and the comparison; `src/clipstore.js` – where kept clips and goal voices are stored
 - `src/app.js`, `src/index.html`, `src/style.css` – UI

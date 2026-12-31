@@ -33,6 +33,8 @@ jobs:
       - run: node test/coachsummary.test.js
       - run: node test/passage.test.js
       - run: node test/spottips.test.js
+      - run: node test/transcribe.test.js
+      - run: node test/recording.test.js
       - run: node test/goalvoice.test.js
       - run: node test/reading.test.js
       - run: node test/whisper.test.js

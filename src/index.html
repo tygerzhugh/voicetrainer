@@ -168,6 +168,7 @@
     <div id="rd-result" class="rd-result panel" hidden></div>
     <details class="panel rd-prep"><summary>Resonance prep, before you read</summary><div id="rd-prep"></div></details>
     <ul id="rd-library" class="rd-library"></ul>
+    <div id="rd-recs" class="panel rd-kept"></div>
     <div id="rd-goals" class="panel rd-kept"></div>
     <div id="rd-kept" class="panel rd-kept" hidden></div>
     <div class="rd-history panel" id="rd-history">
@@ -477,7 +478,7 @@
         <li>Gelfer &amp; Mikos (2005), <a href="https://doi.org/10.1016/j.jvoice.2004.10.006" target="_blank" rel="noopener">The relative contributions of speaking fundamental frequency and formant frequencies to gender identification</a>: pitch versus resonance, including trans speakers.</li>
       </ul>
     </details>
-    <p class="small">Built on <a href="https://github.com/petravanta/voicetrainer" target="_blank" rel="noopener">VoiceTrainer</a> by Petra Vanta (MIT license), with a Claude coach added.</p>
+    <p class="small">Built on <a href="https://github.com/petravanta/voicetrainer" target="_blank" rel="noopener">VoiceTrainer</a> by Petra Vanta (MIT license), with a Claude coach added. Transcripts use NVIDIA's <a href="https://huggingface.co/nvidia/parakeet-tdt_ctc-110m" target="_blank" rel="noopener">Parakeet</a> speech model (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>), in an 8-bit conversion.</p>
     <p class="build-line"><button type="button" class="build-id" id="build-id" title="Copy the build id, to paste into a report">dev build</button><span id="build-new" class="build-new" hidden>· <button type="button" class="build-reload" id="build-reload">New version out: reload</button></span></p>
   </footer>
 </div>
@@ -556,6 +557,10 @@ window.VTDATA = /*DATA*/;
 </script>
 <script>
 /*PASSAGEUI*/
+/*TRANSCRIBE*/
+/*ASR*/
+/*RECORDING*/
+/*RECORDINGUI*/
 </script>
 <script>
 /*APP*/

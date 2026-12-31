@@ -1287,3 +1287,20 @@ a { color: var(--accent); }
 .gv-table td { white-space: nowrap; }
 .gv-in { flex: 1 0 100%; display: flex; align-items: center; gap: 8px; min-height: 32px; color: var(--muted); } .gv-in input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
 .gv-zone { display: grid; gap: 8px; margin-top: 10px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r); } .gv-zone.on { border-color: var(--accent); } .gv-zone h4, .gv-zone p { margin: 0; }
+
+/* Your recordings: a transcript with marks where the voice changed (recording-ui.js) */
+.fs-item.rc-item { flex-flow: row wrap; align-items: center; } .rc-item .fs-text { flex: 1 1 220px; } .rc-item .fs-btns { margin-left: auto; } .rc-item.on { border-color: var(--accent); }
+.rc-say:empty { display: none; }
+.rc-get { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--sunk); } .rc-get p { margin: 0; }
+.rc-view { flex: 1 0 100%; min-width: 0; display: grid; gap: 10px; padding-top: 12px; border-top: 1px solid var(--line); } .rc-view > p { margin: 0; }
+.rc-lines ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.rc-lines li { min-width: 0; border-radius: 8px; } .rc-lines li.on { background: var(--sunk); padding-bottom: 10px; }
+.rc-line { width: 100%; display: grid; grid-template-columns: 3em minmax(0, 1fr) auto; gap: 4px 10px; align-items: baseline; padding: 8px; border: 0; border-radius: 8px; background: none; color: var(--ink); font: inherit; line-height: 1.5; text-align: left; cursor: pointer; }
+.rc-line:hover { background: var(--sunk); }
+.rc-t { color: var(--muted); font-family: var(--font-mono); font-size: 13px; }
+.rc-words { overflow-wrap: anywhere; } .rc-words .unsure { text-decoration: underline dotted var(--muted); text-underline-offset: 3px; }
+.rc-nums { display: flex; gap: 10px; font-family: var(--font-mono); font-size: 13px; white-space: nowrap; } .rc-nums .on { color: var(--good); } .rc-nums .off { color: var(--warn); }
+.rc-marks { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 8px 0; }
+.rc-mark { padding: 2px 9px; border: 1px solid currentColor; border-radius: 999px; font-size: 13px; } .rc-mark.on { color: var(--good); } .rc-mark.off { color: var(--warn); }
+.rc-lines .pg { margin: 0 8px; border-top: 0; padding-top: 0; }
+@media (max-width: 600px) { .rc-line { grid-template-columns: 3em minmax(0, 1fr); } .rc-nums { grid-column: 2; } }

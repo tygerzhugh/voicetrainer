@@ -10,11 +10,13 @@
   const pct = (v) => (v * 100).toFixed(1) + '%';
 
   // x: { rec, goals (for P.lanes), ref (a goal voice's { pitch, res, breath, hiss }, drawn as a line, or null), spots: [{ a, b }] to work on, about (html for the info badge), ask(a, b, quote), keep(a, b, quote, stats) -> Promise<text to show> }
-  // Returns { audio(ctl) }: called once the recording can be played, ctl: { play(a, b, { word(i), end() }), stop() }.
+  // bare: only the graphs and the bar, for one line of a recording.
+  // Returns { audio(ctl), pick(a, b) }: audio is called once the recording can be played, ctl: { play(a, b, { word(i), end() }), stop() };
+  // pick chooses words a to b and plays them.
   function mount(host, x) {
     const rows = P.rowsOf(x.rec), all = P.lanes(x.goals).filter(l => rows.some(r => P.valueOf(r, l.key) != null));
     host.className = 'pg'; host.textContent = '';
-    if (!all.length) { host.hidden = true; return { audio() {} }; }
+    if (!all.length) { if (x.bare) host.append(el('p', 'small muted', 'Nothing could be measured in this part.')); else host.hidden = true; return { audio() {}, pick() {} }; }
     const best = P.bestSpots(rows, all, x.spots);
     let sel = null, open = false, ctl = null, playing = false, looping = false, timer = 0, note = '';
 
@@ -33,7 +35,7 @@
     const toggles = el('div', 'pg-lanes'); toggles.setAttribute('role', 'group'); toggles.setAttribute('aria-label', 'Graphs to show');
     const text = el('div', 'pg-text');
     const bar = el('div', 'pg-bar');
-    host.append(head, picks, toggles, key, text, bar);
+    host.append(...(x.bare ? [text, bar] : [head, picks, toggles, key, text, bar]));
 
     const say = (r) => {
       if (r.gone) return `${r.text}: ${r.gone}`;
@@ -41,7 +43,7 @@
     };
     const inAny = (list, i) => list.some(s => i >= s.a && i <= s.b);
     const cells = rows.map((r, i) => {
-      const b = button('pg-w' + (inAny(best, i) ? ' best' : inAny(x.spots, i) ? ' work' : '') + (r.gone ? ' gone' : ''), '', () => tap(i));
+      const b = button('pg-w' + (!x.bare && inAny(best, i) ? ' best' : inAny(x.spots, i) ? ' work' : '') + (r.gone ? ' gone' : ''), '', () => tap(i));
       b.setAttribute('aria-label', say(r)); b.title = say(r);
       b.append(el('span', 'pg-t', r.text));
       for (const l of all) {
@@ -123,7 +125,7 @@
     lanesShown(); paint();
     if (window.ResizeObserver) new ResizeObserver(() => { if (text.clientWidth !== width) { width = text.clientWidth; label(); } }).observe(text);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (host.isConnected) label(); });
-    return { audio(c) { ctl = c; canPlay(); paint(); } };
+    return { audio(c) { ctl = c; canPlay(); paint(); }, pick(a, b) { choose(a, b); play(); } };
   }
 
   // ---- Kept clips: only what someone pressed Keep on, in this browser (IndexedDB), until they delete it ----
