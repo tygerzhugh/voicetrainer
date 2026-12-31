@@ -80,8 +80,9 @@
   const usable = (p) => !p.shout && !p.clip && p.voiced >= 0.6 && p.b - p.a >= 1;
   // how good a phrase is as the best clip, or null when it can't be one
   function bestScore(p) {
-    if (!usable(p) || p.f0 < BAND[0] || p.f0 > BAND[1]) return null;
-    return p.inb * 0.8 - Math.abs(p.f0 - 226) / 40 + (p.res == null ? -0.2 : cap((p.res - 52) / 20, -1, 1) * 0.7) + Math.min(p.voiced, 3) / 6;
+    if (!usable(p)) return null;
+    const out = p.f0 < BAND[0] || p.f0 > BAND[1]; // a phrase in the band always wins, but a low night still has a best phrase
+    return (out ? -5 : 0) + p.inb * 0.8 - Math.abs(p.f0 - 226) / 40 + (p.res == null ? -0.2 : cap((p.res - 52) / 20, -1, 1) * 0.7) + Math.min(p.voiced, 3) / 6;
   }
   // how far a phrase was from the goal, or null when it wasn't
   function weakScore(p, focus) {

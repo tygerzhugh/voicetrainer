@@ -39,5 +39,6 @@ q = mk('off'); q.say(20, { f0: 150, res: 30 }); check(!q.nud.length, 'nudges can
 const P = (f0, res, o = {}) => ({ a: 0, b: 3, f0, voiced: 2, inb: f0 >= 200 ? 0.6 : 0.1, res, ...o }), k = new S.Picks('pitch', [], [], 2); let grabs = 0;
 for (const z of [P(180, 60), P(222, 65), P(205, 50), P(226, 70), P(160, 60), P(226, 70, { clip: true }), P(330, 60, { shout: true }), P(226, 70, { voiced: 0.4 }), P(190, 60)]) k.offer(z, () => ++grabs);
 same([k.best.map((z) => z.p.f0), k.weak.map((z) => z.p.f0), grabs], [[226, 222], [160, 180], 5], 'best and weak picks, sound only taken when needed');
+check(S.bestScore(P(180, 60)) !== null && S.bestScore(P(180, 90)) < S.bestScore(P(201, 30)), 'a low night still gets a best clip, but the band wins');
 check(S.weakScore(P(222, 60), 'pitch') === null && S.weakKind(P(222, 40), 'pitch') === 'dark', 'a good phrase is never a place to improve');
 if (fails) { console.log(fails + ' failed'); process.exit(1); }
