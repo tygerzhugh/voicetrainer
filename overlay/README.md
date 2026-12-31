@@ -17,7 +17,7 @@ is never hidden. Tests: `node test/overlay.test.js`.
 ## Voice session
 
 `voice-session.html` is the usable version for DnD nights and calls, started and stopped by hand: live pitch and
-resonance, a pause for character voices (button or Alt+Shift+V), a text nudge after about 8 seconds of drifting speech
-(then none for 3 minutes), and a report with replayable clips. It asks for no file access. A session is saved in the
+resonance, a pause for character voices (button or Alt+Shift+V), text nudges about pitch, resonance or both
+(after 4 or 8 seconds of drifting speech, at most every 45 seconds or 3 minutes), a live graph of the last minute, and a report with replayable clips. It asks for no file access. A session is saved in the
 page's own database every 10 seconds, so it survives a reload. Only up to eight short clips are ever stored, and the ones
 not kept are deleted when the report is closed. The session rules are in `session.js`.

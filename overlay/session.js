@@ -32,12 +32,14 @@
 
   // ---------- a whole session: phrases with tone, nudges, and which phrases deserve a clip ----------
   const RES_ZONE = [52, 75], SHOUT_HZ = 300, MAX_PHRASE_S = 10;
-  const NUDGE = { needS: 8, keepS: 10, oldS: 120, restS: 180, pitchSlack: 5, res: 47, resNeed: 30, resKeep: 60 };
+  const NUDGE = { keepS: 10, oldS: 120, pitchSlack: 5, res: 47, resKeep: 60 };
+  // needS: seconds of drifting voice, resNeed: resonance readings (about 5 to 10 a second), restS: seconds between nudges
+  const PACES = { gentle: { needS: 8, resNeed: 30, restS: 180 }, often: { needS: 4, resNeed: 15, restS: 45 } };
   const cap = (v, a, b) => Math.max(a, Math.min(b, v));
 
   class Session {
     // hop: seconds between readings; saved: phrases of a session being continued
-    constructor(hop, { focus = 'pitch', phrases = [] } = {}) { this.hop = hop; this.focus = focus; this.phrases = phrases; this.cur = null; this.f = []; this.r = []; this.lastNudge = -Infinity; }
+    constructor(hop, { focus = 'pitch', pace = 'gentle', phrases = [] } = {}) { this.hop = hop; this.pace = PACES[pace] || PACES.gentle; this.lastKind = null; this.focus = focus; this.phrases = phrases; this.cur = null; this.f = []; this.r = []; this.lastNudge = -Infinity; }
     // one reading at time t: f0 (0 when not voiced), res (0-100 or null), breath, peak (loudest sample). Returns a phrase when one ends.
     push(t, { f0 = 0, res = null, breath = null, peak = 0 }) {
       let out = null;
@@ -66,13 +68,16 @@
       const mid = (a, n) => { const v = []; for (let i = a.length - 1; i >= 0 && t - a[i][0] <= LIVE_S * (n > 5 ? 1 : 2); i--) v.push(a[i][1]); return v.length >= n ? median(v) : 0; };
       return { f0: mid(this.f, 0.15 / this.hop), res: mid(this.r, 4) };
     }
-    // 'low', 'high' or 'dark' after about 8 seconds of drifting speech, at most once in 3 minutes; else null
+    // 'low', 'high' or 'dark' once enough recent speech has drifted, then none for restS seconds; else null.
+    // With both watched and both drifting, they take turns.
     nudge(t) {
-      if (this.focus === 'off' || t - this.lastNudge < NUDGE.restS) return null;
-      let k = null;
-      if (this.focus === 'pitch' && this.f.length * this.hop >= NUDGE.needS) { const m = median(this.f.map((x) => x[1])); k = m < BAND[0] - NUDGE.pitchSlack ? 'low' : m > BAND[1] + NUDGE.pitchSlack ? 'high' : null; }
-      if (this.focus === 'resonance' && this.r.length >= NUDGE.resNeed && median(this.r.map((x) => x[1])) < NUDGE.res) k = 'dark';
-      if (k) { this.lastNudge = t; this.rest(); }
+      if (this.focus === 'off' || t - this.lastNudge < this.pace.restS) return null;
+      if (this.f.length * this.hop < this.pace.needS) return null;
+      let pitch = null, dark = null;
+      if (this.focus !== 'resonance') { const m = median(this.f.map((x) => x[1])); pitch = m < BAND[0] - NUDGE.pitchSlack ? 'low' : m > BAND[1] + NUDGE.pitchSlack ? 'high' : null; }
+      if (this.focus !== 'pitch' && this.r.length >= this.pace.resNeed && median(this.r.map((x) => x[1])) < NUDGE.res) dark = 'dark';
+      const k = pitch && dark ? (this.lastKind === 'dark' ? pitch : this.lastKind ? dark : pitch) : pitch || dark;
+      if (k) { this.lastNudge = t; this.lastKind = k; this.rest(); }
       return k;
     }
   }
@@ -88,10 +93,10 @@
   function weakScore(p, focus) {
     if (!usable(p)) return null;
     const pitch = Math.max(BAND[0] - p.f0, p.f0 - BAND[1], 0) / 40, dark = p.res == null ? 0 : cap((RES_ZONE[0] - p.res) / 20, 0, 1.5);
-    const v = focus === 'resonance' ? dark + pitch * 0.4 : pitch + dark * 0.4;
+    const v = (focus === 'resonance' ? 0.4 : 1) * pitch + (focus === 'resonance' || focus === 'both' ? 1 : 0.4) * dark;
     return v > 0.08 ? v + Math.min(p.voiced, 3) / 20 : null;
   }
-  const weakKind = (p, focus) => { const low = p.f0 < BAND[0], high = p.f0 > BAND[1], dark = p.res != null && p.res < RES_ZONE[0]; return focus === 'resonance' && dark ? 'dark' : low ? 'low' : high ? 'high' : 'dark'; };
+  const weakKind = (p, focus) => { const low = p.f0 < BAND[0], high = p.f0 > BAND[1], dark = p.res != null && p.res < RES_ZONE[0]; return dark && (focus === 'resonance' || (focus === 'both' && (RES_ZONE[0] - p.res) / 20 > Math.max(BAND[0] - p.f0, p.f0 - BAND[1], 0) / 40)) ? 'dark' : low ? 'low' : high ? 'high' : 'dark'; };
 
   // The few phrases worth keeping sound for. grab() is only called for a phrase that makes the list.
   class Picks {
@@ -114,6 +119,20 @@
       res: col('res').length >= 3 ? median(col('res')) : null, breath: col('breath').length >= 3 ? median(col('breath')) : null, shouts: phrases.length - calm.length };
   }
 
-  const api = { BAND, RES_ZONE, median, Phrases, place, Session, Picks, bestScore, weakScore, weakKind, summary };
+  // ---------- the live graph ----------
+  // Smooths readings into one point per tick: { t, f0, res, breath, db }, null where there was nothing to read.
+  class Trace {
+    constructor(keepS = 60, tickS = 0.1) { this.keep = keepS; this.tick = tickS; this.pts = []; this.in = { f0: [], res: [], breath: [], db: [] }; this.at = 0; }
+    push(t, o) {
+      for (const [k, w] of [['f0', 0.25], ['res', 1.2], ['breath', 1.2], ['db', 0.2]]) { const a = this.in[k], v = o[k]; if (Number.isFinite(v) && (k !== 'f0' || v > 0)) a.push([t, v]); while (a.length && t - a[0][0] > w) a.shift(); }
+      if (t - this.at < this.tick) return;
+      this.at = t; const mid = (k, n) => (this.in[k].length >= n ? median(this.in[k].map((x) => x[1])) : null);
+      this.pts.push({ t, f0: mid('f0', 3), res: mid('res', 3), breath: mid('breath', 5), db: mid('db', 1) });
+      while (this.pts.length && t - this.pts[0].t > this.keep) this.pts.shift();
+    }
+    gap(t) { this.in = { f0: [], res: [], breath: [], db: [] }; if (!this.pts.length || this.pts[this.pts.length - 1].f0 !== undefined) this.pts.push({ t }); }
+  }
+
+  const api = { BAND, RES_ZONE, PACES, Trace, median, Phrases, place, Session, Picks, bestScore, weakScore, weakKind, summary };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.VSSES = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

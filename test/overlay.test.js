@@ -34,8 +34,13 @@ check(q.nud.length === 1 && q.nud[0][1] === 'low', `one nudge, then quiet: ${JSO
 q.say(150); for (let i = 0; i < 4; i++) { q.say(3, { f0: 180 }); q.say(1); }
 check(q.nud.length === 2, 'a second nudge after the rest');
 q = mk('pitch'); q.say(12, { f0: 330 }); q.say(1); check(!q.nud.length && q.got.length === 2 && q.got[0].shout, 'shouting is not counted, and long speech is split');
-q = mk('resonance'); q.say(3, { f0: 220, res: 40 }); check(q.nud.length === 1 && q.nud[0][1] === 'dark', 'a resonance nudge');
+q = mk('resonance'); q.say(9, { f0: 220, res: 40 }); check(q.nud.length === 1 && q.nud[0][1] === 'dark', 'a resonance nudge');
 q = mk('off'); q.say(20, { f0: 150, res: 30 }); check(!q.nud.length, 'nudges can be off');
+q = mk('both'); q.x.pace = S.PACES.often; for (let i = 0; i < 40; i++) { q.say(3, { f0: 180, res: 40 }); q.say(1); }
+check(q.nud.length >= 3 && q.nud[0][1] === 'low' && q.nud[1][1] === 'dark' && q.nud[2][1] === 'low' && q.nud[1][0] - q.nud[0][0] >= 45, `both take turns: ${JSON.stringify(q.nud)}`);
+q = mk('both'); q.say(9, { f0: 220, res: 40 }); check(q.nud.length === 1 && q.nud[0][1] === 'dark', 'dark resonance alone still nudges when both are watched');
+const tr = new S.Trace(5); for (let i = 1; i < 600; i++) tr.push(i / 60, { f0: 210, res: i % 6 ? null : 60, breath: 30, db: -20 }); tr.gap(10); tr.gap(10.1);
+check(tr.pts.length <= 52 && tr.pts[5].f0 === 210 && tr.pts[5].res === 60 && tr.pts.filter((z) => z.f0 === undefined).length === 1, 'graph points: ' + tr.pts.length);
 const P = (f0, res, o = {}) => ({ a: 0, b: 3, f0, voiced: 2, inb: f0 >= 200 ? 0.6 : 0.1, res, ...o }), k = new S.Picks('pitch', [], [], 2); let grabs = 0;
 for (const z of [P(180, 60), P(222, 65), P(205, 50), P(226, 70), P(160, 60), P(226, 70, { clip: true }), P(330, 60, { shout: true }), P(226, 70, { voiced: 0.4 }), P(190, 60)]) k.offer(z, () => ++grabs);
 same([k.best.map((z) => z.p.f0), k.weak.map((z) => z.p.f0), grabs], [[226, 222], [160, 180], 5], 'best and weak picks, sound only taken when needed');
