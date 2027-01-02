@@ -13,7 +13,7 @@ const unique = (file, list, key) => {
 };
 const prefix = (file, list, p) => list.forEach((x) => { if (!x.id.startsWith(p)) errors.push(`${file}.json: id "${x.id}" should start with "${p}"`); });
 
-const texts = load('texts'), words = load('words'), breath = load('breath'), control = load('control'), whisper = load('whisper'), sibex = load('sibex'), reso = load('reso'), twisters = load('twisters'), embody = load('embody'), emotions = load('emotions');
+const texts = load('texts'), words = load('words'), breath = load('breath'), control = load('control'), whisper = load('whisper'), sibex = load('sibex'), reso = load('reso'), twisters = load('twisters'), embody = load('embody'), emotions = load('emotions'), prep = load('prep');
 unique('texts', texts, 'id'); prefix('texts', texts, 'b-');
 unique('words', words, 'word');
 unique('breath', breath, 'id'); prefix('breath', breath, 'b-');
@@ -28,6 +28,8 @@ unique('twisters', twisters, 'id'); prefix('twisters', twisters, 'tw-');
 twisters.forEach((x) => { const est = x.say.join(' ').split(/\s+/).filter((w) => /[a-z]/i.test(w)).reduce((a, w) => a + D.countSyllables(w), 0); if (Math.abs(est - x.syllables) > Math.max(2, 0.25 * x.syllables)) errors.push(`twisters.json: "${x.id}" says ${x.syllables} syllables, the spelling suggests about ${est}`); });
 unique('embody', embody, 'id'); prefix('embody', embody, 'em-');
 unique('emotions', emotions, 'id'); prefix('emotions', emotions, 'fe-'); unique('emotions', emotions, 'name');
+unique('prep', prep, 'id'); prefix('prep', prep, 'pr-');
+prep.forEach((p) => { if (p.drill && ![...whisper, ...reso].some((x) => x.id === p.drill)) errors.push(`prep.json: "${p.id}" points to an exercise that doesn't exist: ${p.drill}`); });
 if (emotions.length < 60) errors.push(`emotions.json: ${emotions.length} feelings; keep at least 60 so rerolls stay fresh`);
 // Breath and text ids share the b- prefix but live in different lists; keep them distinct anyway
 const textIds = new Set(texts.map((t) => t.id));
@@ -42,4 +44,4 @@ for (const t of texts) {
 }
 
 if (errors.length) { console.error(errors.join('\n')); process.exit(1); }
-console.log(`data ok: ${texts.length} texts, ${words.length} words, ${breath.length} breath, ${control.length} control, ${whisper.length} whisper, ${sibex.length} sibilant, ${reso.length} resonance, ${twisters.length} twisters, ${embody.length} embody, ${emotions.length} feelings`);
+console.log(`data ok: ${texts.length} texts, ${words.length} words, ${breath.length} breath, ${control.length} control, ${whisper.length} whisper, ${sibex.length} sibilant, ${reso.length} resonance, ${twisters.length} twisters, ${embody.length} embody, ${emotions.length} feelings, ${prep.length} prep steps`);

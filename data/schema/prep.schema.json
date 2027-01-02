@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Resonance prep",
+  "description": "The short warm-up shown in Readings before a passage. Shown in file order; nothing in it is scored.",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["id", "title", "how"],
+    "properties": {
+      "id": {"type": "string", "pattern": "^pr-[a-z0-9]+(-[a-z0-9]+)*$", "description": "Stable id starting with pr-."},
+      "title": {"$ref": "#/$defs/byGoal", "description": "A few words naming the step."},
+      "how": {"$ref": "#/$defs/byGoal", "description": "What to do, in two or three short sentences."},
+      "drill": {"type": "string", "pattern": "^(wh|rs)-", "description": "Id of the guided whisper or resonance exercise that goes further with this step."}
+    }
+  },
+  "$defs": {
+    "byGoal": {
+      "oneOf": [
+        {"type": "string"},
+        {"type": "object", "additionalProperties": false, "required": ["feminine", "masculine"],
+         "properties": {"feminine": {"type": "string"}, "masculine": {"type": "string"}},
+         "description": "Text that depends on the training goal."}
+      ]
+    }
+  }
+}

@@ -3,16 +3,18 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
-<link rel="stylesheet" href="https://petravanta.github.io/general/shared/theme.css">
+<style>
+/*THEME*/
+</style>
 <style>
 /*STYLE*/
 </style>
 <header class="top">
   <div class="wrap">
     <div class="topbar">
-      <a data-hub-link href="https://petravanta.github.io/general/">All apps</a>
       <h1 class="brand"><button type="button" class="brand-btn" id="brand-home" aria-label="VoiceTrainer home"><svg viewBox="0 0 32 32" aria-hidden="true"><g fill="var(--accent)"><rect x="4" y="12" width="3" height="8" rx="1.5"/><rect x="10" y="7" width="3" height="18" rx="1.5"/><rect x="16" y="4" width="3" height="24" rx="1.5"/><rect x="22" y="9" width="3" height="14" rx="1.5"/></g><rect x="28" y="13" width="2.5" height="6" rx="1.25" fill="var(--ink)"/></svg>VoiceTrainer</button></h1>
       <span class="save-state" id="save-state" role="status"></span>
+      <span data-theme-switch></span>
       <button type="button" class="btn sm" id="drive-resume" data-drive="1" hidden>Reconnect Drive</button>
     </div>
     <nav class="tabs modes" id="modes" role="tablist" aria-label="Modes">
@@ -92,7 +94,7 @@
       <label class="pw-toggle"><input type="checkbox" id="pitch-words"> Show words <small>(online)</small></label></figcaption>
     <p class="muted small ftl-lead">Newest sound on the right; stop to replay and zoom the take.<button type="button" class="info-btn inline" data-info aria-controls="info-ftl" aria-describedby="info-ftl" aria-expanded="false" aria-label="About the timeline">i</button><span class="info-pop" id="info-ftl" role="note" hidden>All three lanes share one clock, so a dot, the resonance line and the sound under it happened at the same moment. Pitch: each dot coloured from darker (teal) to brighter (rose) by the resonance heard then, grey where no vowel was read. Resonance: the score smoothed over a quarter second, against your goal band. Spectrogram: the sound itself with the formants read marked in colour. When you stop the microphone, or a recording or the demo voice ends, the take opens as a timeline you can play from any moment and zoom. With Show words on, the words your browser's speech recognition heard go along the take's timeline too, each over its stretch of voice, so you can see which word a reading belongs to and tap it to hear it. They are the recogniser's guess, placed by your voice rather than timed exactly, and words it was unsure of are dotted. Show words works with the microphone only, needs Chrome, Edge or Safari, and is online. Freestyle takes are not saved: the next one replaces it.</span></p>
     <div class="ftl-live" id="ftl-live">
-      <div class="ftl-lab"><span>Pitch · <span id="pitch-band-label">target band 165 to 255 Hz</span></span></div>
+      <div class="ftl-lab"><span>Pitch · <span id="pitch-band-label">target band 200 to 252 Hz</span></span></div>
       <canvas id="cv-pitch" height="130"></canvas>
       <div class="ftl-lab"><span>Resonance score · <span id="res-band-label">goal 52-75</span></span></div>
       <canvas id="cv-res" height="70"></canvas>
@@ -162,9 +164,13 @@
       <h2 id="h-readings">Readings</h2>
       <button type="button" class="btn" id="rd-add">Add your own text</button>
     </div>
-    <p class="muted rd-lead">Read a passage aloud; the highlight follows your voice.<button type="button" class="info-btn inline" data-info aria-controls="info-rd-lead" aria-describedby="info-rd-lead" aria-expanded="false" aria-label="How readings work">i</button><span class="info-pop" id="info-rd-lead" role="note" hidden>Pick a passage and read it aloud at your normal pace. The highlight follows your voice. Press <b>Finish</b> at the end to get your result; it is saved to the history for that passage.</span></p>
+    <p class="muted rd-lead">Read a passage aloud; the highlight follows your voice.<button type="button" class="info-btn inline" data-info aria-controls="info-rd-lead" aria-describedby="info-rd-lead" aria-expanded="false" aria-label="How readings work">i</button><span class="info-pop" id="info-rd-lead" role="note" hidden>Pick a passage and read it aloud at your normal pace. With word matching on, the last few seconds of your voice are turned into words on this device and found in the passage; without it, the highlight goes by the rough shape of the sounds and can drift. Press <b>Finish</b> at the end to get your result; it is saved to the history for that passage.</span></p>
     <div id="rd-result" class="rd-result panel" hidden></div>
+    <details class="panel rd-prep"><summary>Resonance prep, before you read</summary><div id="rd-prep"></div></details>
     <ul id="rd-library" class="rd-library"></ul>
+    <div id="rd-recs" class="panel rd-kept"></div>
+    <div id="rd-goals" class="panel rd-kept"></div>
+    <div id="rd-kept" class="panel rd-kept" hidden></div>
     <div class="rd-history panel" id="rd-history">
       <div class="section-head"><h3 id="rd-hist-title">History</h3><select id="rd-hist-pick" aria-label="Passage to show"></select></div>
       <p id="rd-hist-empty" class="empty">No readings of this passage yet.</p>
@@ -240,6 +246,7 @@
       <label class="reader-field" id="reader-wpm-wrap" hidden><span>Words per minute <output id="reader-wpm-out">130</output></span><input type="range" id="reader-wpm" min="60" max="200" step="5" value="130"></label>
       <div class="btn-row reader-actions">
         <button type="button" class="btn primary" id="reader-finish" hidden>Finish</button>
+        <button type="button" class="btn" id="reader-prep-btn" aria-expanded="false" aria-controls="reader-prep">Prep</button>
         <button type="button" class="btn" id="reader-listen" aria-pressed="false">Hear it read</button>
         <button type="button" class="btn" id="reader-more" aria-expanded="false" hidden>More</button>
         <button type="button" class="btn" id="reader-voice-set">Voice settings</button>
@@ -253,6 +260,7 @@
         <button type="button" class="btn" id="reader-collapse">Hide pane</button>
         <button type="button" class="btn" id="reader-close">Close</button>
       </div>
+      <p id="reader-match" class="small muted reader-match" aria-live="polite" hidden></p>
     </div>
     <div class="reader-hud" aria-live="off">
       <span>Resonance score <b id="rh-res">--</b></span>
@@ -261,6 +269,7 @@
       <span>Breath <b id="rh-breath">--</b></span>
       <span id="rh-hint" class="rh-hint"></span>
     </div>
+    <section id="reader-prep" class="reader-prep" aria-label="Resonance prep" tabindex="-1" hidden></section>
     <div id="reader-spot" class="reader-spot" aria-live="polite" hidden></div>
     <div class="reader-track" id="reader-track" aria-hidden="true"><div class="track-inner" id="track-inner"></div></div>
     <div class="reader-stage" id="reader-stage" tabindex="-1">
@@ -470,6 +479,7 @@
         <li>Gelfer &amp; Mikos (2005), <a href="https://doi.org/10.1016/j.jvoice.2004.10.006" target="_blank" rel="noopener">The relative contributions of speaking fundamental frequency and formant frequencies to gender identification</a>: pitch versus resonance, including trans speakers.</li>
       </ul>
     </details>
+    <p class="small">Built on <a href="https://github.com/petravanta/voicetrainer" target="_blank" rel="noopener">VoiceTrainer</a> by Petra Vanta (MIT license), with a Claude coach added. Transcripts use NVIDIA's <a href="https://huggingface.co/nvidia/parakeet-tdt_ctc-110m" target="_blank" rel="noopener">Parakeet</a> speech model (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>), in an 8-bit conversion.</p>
     <p class="build-line"><button type="button" class="build-id" id="build-id" title="Copy the build id, to paste into a report">dev build</button><span id="build-new" class="build-new" hidden>· <button type="button" class="build-reload" id="build-reload">New version out: reload</button></span></p>
   </footer>
 </div>
@@ -528,7 +538,36 @@ window.VTDATA = /*DATA*/;
 /*SYNTH*/
 </script>
 <script>
+/*COACH*/
+</script>
+<script>
+/*COACHUI*/
+</script>
+<script>
+/*CLIPSTORE*/
+</script>
+<script>
+/*GOALVOICE*/
+</script>
+<script>
+/*GOALVOICEUI*/
+</script>
+<script>
+/*SPOTTIPS*/
+/*PASSAGE*/
+</script>
+<script>
+/*PASSAGEUI*/
+/*FOLLOW*/
+/*LADDER*/
+/*TRANSCRIBE*/
+/*ASR*/
+/*RECORDING*/
+/*RECORDINGUI*/
+</script>
+<script>
 /*APP*/
 </script>
-<script src="https://petravanta.github.io/general/shared/hub-link.js" defer></script>
-<script src="https://petravanta.github.io/general/shared/theme-switch.js" defer></script>
+<script>
+/*THEMESWITCH*/
+</script>

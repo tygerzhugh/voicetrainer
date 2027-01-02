@@ -1,0 +1,45 @@
+[
+  {
+    "id": "pr-lift",
+    "title": { "feminine": "Find the lift", "masculine": "Find the drop" },
+    "how": {
+      "feminine": "Rest a finger lightly on the front of your throat and swallow. The upward move is what you're after, only much smaller and softer.",
+      "masculine": "Rest a finger lightly on the front of your throat and start a yawn with your mouth closed. The downward move is what you're after, only much smaller."
+    }
+  },
+  {
+    "id": "pr-dog",
+    "title": "Whisper it",
+    "how": {
+      "feminine": "Whisper a big, slow dog pant, then a tiny puppy pant. Keep the puppy shape. With no voice there's no pitch, so all you feel is the size of the space.",
+      "masculine": "Whisper a tiny puppy pant, then a big, slow dog pant. Keep the big dog shape. With no voice there's no pitch, so all you feel is the size of the space."
+    },
+    "drill": "rs-dog"
+  },
+  {
+    "id": "pr-tongue",
+    "title": { "feminine": "Bring your tongue forward", "masculine": "Let your tongue settle" },
+    "how": {
+      "feminine": "Whisper \"hee\", with the tip of your tongue behind your bottom front teeth and the middle arched up. Add a very slight smile.",
+      "masculine": "Whisper \"huh\", with your tongue low and loose and your lips relaxed, not smiling."
+    },
+    "drill": "wh-kee"
+  },
+  {
+    "id": "pr-voice",
+    "title": "Add voice gently",
+    "how": {
+      "feminine": "Slide from the whispered \"hee\" into a quiet, voiced \"heee\" at a comfortable pitch. Keep the space small, and don't let the pitch climb to help.",
+      "masculine": "Slide from the whispered \"huh\" into a quiet, voiced \"huuuh\" at a comfortable pitch. Keep the space big, and don't let the pitch sink to help."
+    }
+  },
+  {
+    "id": "pr-words",
+    "title": "Carry it into words",
+    "how": {
+      "feminine": "Say \"hee, he, he sees, he sees three trees\". Then start the passage in the same shape.",
+      "masculine": "Say \"huh, hum, some, some of us run\". Then start the passage in the same shape."
+    },
+    "drill": "rs-chain-words"
+  }
+]

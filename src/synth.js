@@ -627,7 +627,7 @@
   function uwu(fs, goal, VOWELS, o = {}) {
     const fem = goal === 'fem', V = (k) => { const v = VOWELS.find(x => x.key === k); return fem ? v.W : v.M; };
     const ee = V('i'), oo = V('u'), w = [oo[0] * 0.9, oo[1] * 0.85, oo[2]];
-    const f0 = (fem ? 190 : 118) * (o.f0 || 1), lead = silence(fs, 0.15);
+    const f0 = (fem ? 216 : 118) * (o.f0 || 1), lead = silence(fs, 0.15);
     const one = () => STYLE === 'natural' ? voicedRun(fs, [
       { dur: 0.34, f0a: f0 * 1.04, f0b: f0, F: oo, from: ee, to: w, trans: 0.12, level: 0.3 },
       { dur: 0.07, f0a: f0, f0b: f0 * 1.02, F: w, level: 0.16, trans: 0.03 },

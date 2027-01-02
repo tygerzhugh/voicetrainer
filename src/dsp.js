@@ -32,7 +32,7 @@
   const PITCH_BANDS = {
     masc: [85, 155],
     andro: [145, 175],
-    fem: [165, 255],
+    fem: [200, 252], // this fork's default (VoiceTrainer ships 165-255); Settings changes it
   };
 
   // ---------- basic helpers ----------
@@ -1774,9 +1774,10 @@
   // Returns one { p, r, s, rough } per word (median pitch, resonance, sibilant score; null when too little was heard).
   // Resonance: 2 steady frames, or else 3 frames counting loose ones (rough: true). See LOOSE_WORD_MIN.
   function wordReport(frames, nWords) {
-    const acc = Array.from({ length: nWords }, () => ({ p: [], r: [], l: [], s: [] }));
+    const acc = Array.from({ length: nWords }, () => ({ p: [], r: [], l: [], s: [], b: [] }));
     for (const f of frames) {
       const a = acc[f.i]; if (!a) continue;
+      if (Number.isFinite(f.br)) a.b.push(f.br);
       if (f.f0 > 0) a.p.push(f.f0);
       if (Number.isFinite(f.res)) (f.loose ? a.l : a.r).push(f.res);
       if (Number.isFinite(f.sib)) a.s.push(f.sib);
@@ -1784,7 +1785,7 @@
     const m = (arr, n) => (arr.length >= n ? median(arr) : null);
     return acc.map(a => {
       const r = m(a.r, 2), rl = r == null ? m(a.r.concat(a.l), LOOSE_WORD_MIN) : null;
-      return { p: m(a.p, 3), r: r != null ? r : rl, s: m(a.s, 2), rough: rl != null };
+      return { p: m(a.p, 3), r: r != null ? r : rl, s: m(a.s, 2), b: m(a.b, 3), rough: rl != null };
     });
   }
   // Script words the reader may have left out. There is no speech recognition, so this goes by the voice alone:
@@ -1961,7 +1962,7 @@
       const fr = an.analyze(x.subarray(0, end)), tc = end / fs - REF_LAG;
       while (wi + 1 < spans.length && spans[wi + 1][0] <= tc + 0.01) wi++; // the word being said, as a highlight would have it
       const i = Math.max(0, wi), f = { i, f0: fr.kind === 'voiced' ? fr.f0 : 0, res: NaN, u: NaN, miss: false, sib: NaN, k: null,
-        t: Math.round(tc * 1000), e: fr.ve, a: Math.round(200 * Math.log10(fr.rms + 1e-9)) / 10, F: fr.kind === 'voiced' ? fr.formants : null, rawF: fr.kind === 'voiced' ? fr.rawF : null, st: !!fr.steady, w: i };
+        t: Math.round(tc * 1000), e: fr.ve, a: Math.round(200 * Math.log10(fr.rms + 1e-9)) / 10, F: fr.kind === 'voiced' ? fr.formants : null, rawF: fr.kind === 'voiced' ? fr.rawF : null, st: !!fr.steady, w: i, br: Number.isFinite(fr.breath) ? Math.round(fr.breath) : undefined };
       const w = wv[i];
       if (fr.kind === 'voiced') {
         out.pitch.push(fr.f0);
@@ -3247,7 +3248,7 @@
   const api = {
     VOWELS, VOWEL_BY_KEY, SIBILANTS, PITCH_BANDS,
     median, quantile, hzToNote, fft, powerSpectrum, lowpassFIR, decimate,
-    voiceDims, DIMS_NOT_MEASURED, textHash, soundOnset, yin, lpc, polyRoots, formants, fitVowel, scoreVowel, pitchLimited, pitchLimitHz, scoreSpread, plausible, F1_PITCH_RATIO, SCORE_RANGE, RES_SCALE, RES_PER_ALPHA, resScore, resAlpha, RES_AVG, RES_BANDS, fromScale1, migrateRecord, classifyVowel, heldVowelFit, HOLD_RMS, pronIndex, wordVowels, wordVowelSeq, matchWordVowel, lineVowels, FUNCTION_WORDS, sibilantAlpha, coachVowel, formantOffsets, formantSummary, coachSibilant, COACH_BAND, F1_SLACK, tractShape, isolation, ISO_RULES, voiceQuality, breathiness, BREATH_BAND, BREATH_SCALE, breathFromScale1, breathWindowUneven, BREATH_EVEN, countSyllables, speechStretches, edgeCues, alignWords, soundClasses, alignByClass, retagFrames, readingVowels, READ_VMAP_MIN, placeWords, wordReport, missedWords, MISS_VOICED, MISS_MAX_SHARE, matchScript, normWord, MATCH_MIN, readingTimeline, wordSpans, heardWords, HEARD_SURE, spectrogram, warpSpectrogram, specStrip, stripReads, compareStrips, wideColumn, WIDE_HZ, analyzeReading, analyzeReadingSteps, warpTimeline, timelineAt, spanFormants, REF_LAG, readingPhrases, focusSpots, spotStats, compareTries, wordShortfall, clipStats, mergeWordReports, vowelMap, prosodyStats, micVoiceCheck, readingsCheck, RC_STEPS, pooledResonance, LOOSE_WORD_MIN, READ_RES_SOLID, VOICED_MAX_BW, SPEECH_SPREAD, WIDE_F1_BW, F1_OFF_RMS, pickFormants, f1OnPitch, F1_ON_PITCH, tameH1, H1_KEEP, NucleusTracker, Analyzer, PITCH_MIN, PITCH_MAX, SING_PITCH_MAX,
+    CLASS_FIT, CLASS_DUR, sameWord, wordWeight, isFnWord, voiceDims, DIMS_NOT_MEASURED, textHash, soundOnset, yin, lpc, polyRoots, formants, fitVowel, scoreVowel, pitchLimited, pitchLimitHz, scoreSpread, plausible, F1_PITCH_RATIO, SCORE_RANGE, RES_SCALE, RES_PER_ALPHA, resScore, resAlpha, RES_AVG, RES_BANDS, fromScale1, migrateRecord, classifyVowel, heldVowelFit, HOLD_RMS, pronIndex, wordVowels, wordVowelSeq, matchWordVowel, lineVowels, FUNCTION_WORDS, sibilantAlpha, coachVowel, formantOffsets, formantSummary, coachSibilant, COACH_BAND, F1_SLACK, tractShape, isolation, ISO_RULES, voiceQuality, breathiness, BREATH_BAND, BREATH_SCALE, breathFromScale1, breathWindowUneven, BREATH_EVEN, countSyllables, speechStretches, edgeCues, alignWords, soundClasses, alignByClass, retagFrames, readingVowels, READ_VMAP_MIN, placeWords, wordReport, missedWords, MISS_VOICED, MISS_MAX_SHARE, matchScript, normWord, MATCH_MIN, readingTimeline, wordSpans, heardWords, HEARD_SURE, spectrogram, warpSpectrogram, specStrip, stripReads, compareStrips, wideColumn, WIDE_HZ, analyzeReading, analyzeReadingSteps, warpTimeline, timelineAt, spanFormants, REF_LAG, readingPhrases, focusSpots, spotStats, compareTries, wordShortfall, clipStats, mergeWordReports, vowelMap, prosodyStats, micVoiceCheck, readingsCheck, RC_STEPS, pooledResonance, LOOSE_WORD_MIN, READ_RES_SOLID, VOICED_MAX_BW, SPEECH_SPREAD, WIDE_F1_BW, F1_OFF_RMS, pickFormants, f1OnPitch, F1_ON_PITCH, tameH1, H1_KEEP, NucleusTracker, Analyzer, PITCH_MIN, PITCH_MAX, SING_PITCH_MAX,
     whisperFormants, whisperFit, whisperBrightness, sirenLegs, SIREN_STEP, WHISPER_SHIFT, SIB_SPLIT, sibBursts, glideTurns, GLIDE_STEP, sibScore, glideCheck, ladderCheck, pairsCheck, RUNG_MIN, resoFrame, dogHolds, dogCheck, DOG, chainCheck, CHAIN_MIN, TW_PACE, TW_MIN, twPaceOf, twFrame, twNuclei, twisterCheck,
     dealFeeling, voicedTakes,
     parseLyrics, parseNotes, melodyMatch, nearestNote, lyricLineAt, singSummary, SING_WHY, instrumentalLine, SING_RES_SOLID, SING_RES_MIN, heldNotes, midiName, lineSyllables, SingFollower, lrcSync, lyricsSearchUrl, lyricsResults, LYRICS_API,

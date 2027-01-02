@@ -670,7 +670,7 @@
       } else if (err && err.name === 'NotFoundError') {
         note.textContent = 'No microphone was found. Connect one and try again, or analyze a recording.';
       } else {
-        note.textContent = 'This page can\'t reach the microphone here. Open the standalone VoiceTrainer.html file in Chrome, Edge, Firefox or Safari for live feedback, or use Analyze a recording (a voice memo works) or the demo voice.';
+        note.textContent = 'The microphone didn\'t start. If this page just reloaded after you allowed it, press the button once more. It works in a web browser, and may not in the Claude apps. You can also use Analyze a recording (a voice memo works) or the demo voice.';
       }
       setStatus('Not listening');
     }
@@ -1196,8 +1196,8 @@
     }
     if (!gated && Run.on && Spot.cur) tvyPush(TvY.spot, fr);
     else if (d && TvY.drill.el) tvyPush(TvY.drill, fr);
-    if (Run.on && !gated) Run.frames.push({ i: Reader.idx, f0: fr.kind === 'voiced' ? fr.f0 : 0, res: frRes, u: frU, miss: frMiss, loose: frLoose || undefined, sib: frSib, k: Reader.idx === frWord ? frVowel : null,
-      t: performance.now(), kd: fr.kind === 'voiced' ? 'v' : fr.kind === 'fricative' ? 's' : fr.kind === 'silence' ? '.' : 'o', e: fr.ve, a: Math.round(200 * Math.log10(fr.rms + 1e-9)) / 10, F: fr.kind === 'voiced' ? fr.formants : null, rawF: fr.kind === 'voiced' ? fr.rawF : null, st: !!fr.steady, w: frWord });
+    if (Run.on && !gated && !Prep.on) Run.frames.push({ i: Reader.idx, f0: fr.kind === 'voiced' ? fr.f0 : 0, res: frRes, u: frU, miss: frMiss, loose: frLoose || undefined, sib: frSib, k: Reader.idx === frWord ? frVowel : null,
+      t: performance.now(), kd: fr.kind === 'voiced' ? 'v' : fr.kind === 'fricative' ? 's' : fr.kind === 'silence' ? '.' : 'o', e: fr.ve, a: Math.round(200 * Math.log10(fr.rms + 1e-9)) / 10, F: fr.kind === 'voiced' ? fr.formants : null, rawF: fr.kind === 'voiced' ? fr.rawF : null, st: !!fr.steady, w: frWord, br: Number.isFinite(fr.breath) ? Math.round(fr.breath) : undefined });
     if (frameCount % 6 === 0) { renderCoach(); renderTractLive(); }
     if (d) updateDrill(d);
     if (d && d.ready && !d.result) watchTakeEnd(d, fr, now);
@@ -3915,7 +3915,9 @@
   const TVY_QUIET_KEEP = 12; // frames, ~0.2 s
   const tvyQuiet = (fr) => fr.kind === 'silence' || (fr.kind === 'other' && !fr.whisperF);
   function tvyPush(T, fr) {
-    if (!T.el || !T.cfg || T.frozen) return;
+    if (!T.el || !T.cfg) return;
+    if (T.frozen && T.rearm && fr.kind === 'voiced') { T.rearm = T.frozen = false; T.live = []; T.cmp = null; T.you = null; }
+    if (T.frozen) return;
     if (!T.cfg.spot) {
       T.quiet = tvyQuiet(fr) ? (T.quiet || 0) + 1 : 0;
       if (T.quiet > TVY_QUIET_KEEP || (T.quiet && !T.live.length)) return;
@@ -3929,7 +3931,7 @@
   // The try is over: keep the stretch that was scored (the last window, trimmed to the sound) and compare it
   function tvyFreeze(T) {
     if (!T.cfg || T.frozen) return;
-    T.frozen = true; T.tries = (T.tries || 0) + 1;
+    T.rearm = false; T.frozen = true; T.tries = (T.tries || 0) + 1;
     const win = T.cfg.spot ? T.live || [] : (T.live || []).slice(-tvyWin(T));
     T.you = tvyStrip(T, win, true);
     tvyFrozenCmp(T); tvyDraw(T);
@@ -3959,11 +3961,11 @@
     const el = T.el; if (!el || !T.cfg) return;
     const spot = T.cfg.spot;
     const hold = !spot && T.cfg.def && Sustain.applies(T.cfg.def);
-    el.innerHTML = `<div class="tvy-head"><b>Target vs you</b><span class="tvy-btns">${hold ? '<button type="button" class="btn sm ghost tvy-hold"></button>' : ''}<button type="button" class="btn sm ghost tvy-play"${spot ? ' data-spot="1"' : ''}>▶ Hear target</button></span></div>
+    el.innerHTML = `<div class="tvy-head"><b>Target vs you</b><span class="tvy-btns">${hold ? '<button type="button" class="btn sm ghost tvy-hold"></button>' : ''}<button type="button" class="btn sm ghost tvy-play"${spot ? ' data-spot="1" hidden' : ''}>▶ Hear target</button></span></div>
       <canvas class="tvy-cv" height="170" role="img" aria-label="Spectrogram of the target and of you, side by side on one frequency scale"></canvas>
-      <p class="small tvy-read"><span class="tvy-say"></span></p>${spot ? '' : `
+      ${SPEC_KEY}<p class="small tvy-read"><span class="tvy-say"></span></p>${spot ? '' : `
       <div class="tvy-mine" hidden><span class="seg" role="radiogroup" aria-label="Compare with" hidden><button type="button" role="radio" data-w="typ">Typical</button><button type="button" role="radio" data-w="demo">Demo voice</button><button type="button" role="radio" data-w="mine">Your take</button></span><button type="button" class="btn sm ghost tvy-keep" hidden></button><button type="button" class="btn sm ghost tvy-forget" hidden title="Forget your kept take" aria-label="Forget your kept take">✕</button></div>`}`;
-    el.querySelector('.tvy-read').append(infoBadge('About Target vs you', `Left: ${spot ? 'the reference voice reading these words' : "this exercise's demo sound"}. Right: you, ${spot ? 'from your latest try' : 'live while you practise, then the stretch that was scored'}. Both are drawn the same way, low to high (0-${T.cfg.fmax / 1000} kHz), on the same time scale, with the formants read marked: F1 amber (jaw), F2 rose (tongue), F3 blue (lips and larynx)${T.cfg.wide ? ', and the centre of a hiss in the accent colour' : ''}. ${T.cfg.lines.length ? 'Dashed lines run across both at your goal for this sound; a band of yours sitting under its line means that part is darker than the goal. ' : spot ? 'A phrase has many vowels, so there is no single goal line; compare the shape of the bands word by word. ' : ''}The target is ${spot ? 'a machine reading (neural or demo voice), a guide rather than the only right way' : 'synthetic, at typical values, so your bands can sit a little apart and still be on goal'}. Measured on synthetic voices; real voices vary more.`));
+    el.querySelector('.tvy-read').append(infoBadge('About Target vs you', `Left: ${spot ? 'the reference voice reading these words' : "this exercise's demo sound"}. Right: you, ${spot ? 'from your latest try' : 'live while you practise, then the stretch that was scored'}. ${SPEC_HOW} Both are drawn the same way (0-${T.cfg.fmax / 1000} kHz) on the same time scale${T.cfg.wide ? ', and the centre of a hiss in the accent colour' : ''}. ${T.cfg.lines.length ? 'Dashed lines run across both at your goal for this sound; a band of yours sitting under its line means that part is darker than the goal. ' : spot ? 'A phrase has many vowels, so there is no single goal line; compare the shape of the bands word by word. ' : ''}The target is ${spot ? 'a machine reading (neural or demo voice), a guide rather than the only right way' : 'synthetic, at typical values, so your bands can sit a little apart and still be on goal'}. Measured on synthetic voices; real voices vary more.`));
     const btn = el.querySelector('.tvy-play'), hb = el.querySelector('.tvy-hold');
     btn.onclick = () => {
       if (!spot && exSrc) return stopExample();
@@ -4516,7 +4518,7 @@
     const p = $('drive-panel'), h = $('home-drive'); if (!p || !Data.store) return;
     const st = Data.store;
     let html;
-    if (!st.configured) html = `<p class="vd-note">This copy saves your readings and practice in this browser only. Open VoiceTrainer at petravanta.github.io/voicetrainer to keep them in your Google Drive.</p>`;
+    if (!st.configured) html = `<p class="vd-note">This copy saves your readings and practice in this browser only. Clearing this site's browser data removes them.</p>`;
     else if (Data.where !== 'drive') html = `<p class="vd-note">VoiceTrainer can keep your readings, practice history, settings, texts and songs (lyrics and attached video links) in one file in your own Google Drive, so they follow you to any device. It can only see the file it creates. Until then they are saved in this browser.</p>
       ${Data.err ? `<p class="vd-note">${Data.err}</p>` : ''}
       <div class="btn-row"><button type="button" class="btn primary" data-act="drive-connect" data-drive="1">${st.known ? 'Reconnect Google Drive' : 'Connect Google Drive'}</button></div>`;
@@ -4679,6 +4681,55 @@
     setTimeout(() => $('drill-panel').scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
   }
 
+  // ---------------- resonance prep ----------------
+  // A short, unscored warm-up (data/prep.json), on the Readings page and over the passage in the reader. While it is open
+  // in the reader, nothing said counts toward the reading.
+  const Prep = {
+    on: false,
+    steps(box) {
+      const fem = state.goal === 'fem', by = (v) => (typeof v === 'string' ? v : fem ? v.feminine : v.masculine);
+      const ol = document.createElement('ol'); ol.className = 'prep-steps';
+      for (const p of DATA.prep) {
+        const li = document.createElement('li'), b = document.createElement('b'), def = p.drill && drillById(p.drill);
+        b.textContent = by(p.title) + '.'; li.append(b, ' ', by(p.how));
+        if (def) {
+          const go = document.createElement('button'); go.type = 'button'; go.className = 'linkish'; go.textContent = `Guided: ${def.title}`;
+          go.addEventListener('click', () => { this.close(); openDrill(def); }); li.append(' ', go);
+        }
+        ol.append(li);
+      }
+      const care = document.createElement('p'); care.className = 'small muted';
+      care.textContent = `If you lose it while reading, stop, whisper "${fem ? 'hee' : 'huh'}", and pick up from that word. It should feel light. If your throat feels tight, scratchy or sore, stop, sip some water and do less.`;
+      box.replaceChildren(ol, care);
+    },
+    // the short version for one snippet (spottips.js)
+    tip(box, t) {
+      const ol = document.createElement('ol'); ol.className = 'prep-steps';
+      for (const s of t.steps) { const li = document.createElement('li'); li.textContent = s; ol.append(li); }
+      const more = t.notes.map(n => { const p = document.createElement('p'); p.className = 'small'; p.textContent = n; return p; });
+      box.replaceChildren(ol, ...more);
+    },
+    paint() { this.steps($('rd-prep')); if (this.on) this.open(); },
+    open() {
+      const box = $('reader-prep'), [lo, hi] = target(), body = document.createElement('div'), tip = spotTip();
+      this.on = true;
+      if (tip) this.tip(body, tip); else this.steps(body);
+      const head = document.createElement('p'), row = document.createElement('div'), ready = document.createElement('button');
+      head.className = 'small'; head.textContent = `Watch the resonance score above once you add voice: your goal is ${Math.round(lo)} to ${Math.round(hi)}. Nothing you do here is counted, and the passage starts from the top when you're ready.`;
+      if (tip) head.textContent = 'A quick reset for this snippet. Your live numbers are above, and nothing you do here is counted.';
+      row.className = 'btn-row'; ready.type = 'button'; ready.className = 'btn primary'; ready.id = 'prep-ready'; ready.textContent = tip ? 'I\'m ready, try the snippet' : 'I\'m ready, read from the start';
+      ready.addEventListener('click', () => { this.close(); if (Run.on || Spot.cur) beginRun(); else Reader.restart(); if (Spot.cur) paintSpot(); $('reader-stage').focus({ preventScroll: true }); });
+      row.append(ready); box.replaceChildren(head, body, row);
+      box.hidden = false; $('reader').classList.add('prepping'); $('reader-prep-btn').setAttribute('aria-expanded', 'true');
+      Reader.stopListen(); box.scrollTop = 0; Reader.fitSheet();
+    },
+    close() {
+      if (!this.on) return;
+      this.on = false; $('reader-prep').hidden = true; $('reader').classList.remove('prepping'); $('reader-prep-btn').setAttribute('aria-expanded', 'false');
+      Reader.fitSheet(); requestAnimationFrame(() => Reader.paintTrack());
+    },
+  };
+
   // ---------------- readings ----------------
   const Run = { on: false, text: null, maxIdx: 0, start: 0, frames: [], gates: null };
   // The reading's own audio, kept in this browser only so it can be saved (to share for troubleshooting). Never uploaded.
@@ -4704,14 +4755,19 @@
     if (!keepFor) { RunAudio.blob = null; RunAudio.chunks = []; }
     if (mr && mr.state !== 'inactive') { if (!keepFor) mr.onstop = null; try { mr.stop(); } catch (e) {} }
   }
+  // Hands a file to the person: through the page's own save dialog inside Claude (links can't download there), else a link
+  async function saveFile(blob, name) {
+    const dl = window.claude && window.claude.use ? await window.claude.use('downloads').catch(() => null) : null;
+    if (dl) { try { await dl.save({ filename: name, data: blob }); } catch (e) { /* declined, or not allowed here */ } return; }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
   function saveRunAudio(rec, b) {
     if (!b) return;
     const ext = /ogg/.test(b.type) ? 'ogg' : /mp4|aac/.test(b.type) ? 'm4a' : 'webm';
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(b);
-    a.download = `voicetrainer-${(rec.title || 'reading').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${rec.at.slice(0, 16).replace(/[:T]/g, '-')}.${ext}`;
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    saveFile(b, `voicetrainer-${(rec.title || 'reading').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${rec.at.slice(0, 16).replace(/[:T]/g, '-')}.${ext}`);
   }
   // The analysis looks at the newest buffer, so a frame's sound sits half a buffer before the moment it's read.
   const FRAME_LAG_MS = () => (buf && ctx ? (buf.length / ctx.sampleRate) * 500 : 0);
@@ -4989,6 +5045,8 @@
       this.raf = requestAnimationFrame(loop);
     },
     halt() { if (this.src) { const s = this.src; this.src = null; try { s.onended = null; s.stop(); } catch (e) {} } cancelAnimationFrame(this.raf); },
+    // The timeline and "Word by word" play the same recording: whoever starts stops the other first, so its buttons follow
+    take(who) { if (this.owner === who) return; const told = this.onTaken; this.onTaken = null; if (told) told(); this.pause(); this.owner = who; },
     pause() { if (!this.playing) return; this.off = this.pos(); this.halt(); this.playing = false; this.tick(); if (this.onState) this.onState(); },
     seek(t) { if (this.playing) this.play(t); else { this.off = clamp(t, 0, this.dur); this.tick(); } },
     tick() { if (this.onTick) this.onTick(this.pos()); },
@@ -5148,10 +5206,40 @@
     if (!blob) return;
     const audio = $('rd-audio'); if (audio) { audio.hidden = false; audio.onclick = () => saveRunAudio(rec, blob); }
     if (!(await T.ready)) return;
+    if (box.passage) box.passage.audio(passagePlayer(rec, got.tl));
     box.cue = {
       canPlay: (i) => got.tl.ws && got.tl.ws[i] != null && Player.id === rec.id,
       word: (i) => { T.pickWord(i, true); el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); },
     };
+  }
+  const PASSAGE_HOW = `Your reading as text, with a mark under each word for its pitch, resonance, breathiness and, on words with an "s" or "sh", how bright that hiss is. Higher marks are higher, brighter or airier. The shaded strip is your goal zone; above it still counts for pitch and resonance with a feminine goal, below it with a masculine one. No mark means there was nothing to read: resonance needs a vowel that holds still, and "t" or "k" have no pitch. Word edges are an estimate, usually within a tenth or two of a second, so a word's numbers can spill into its neighbours, and one word's breathiness is only a hint. Kept clips stay in this browser until you delete them, even after their reading is gone.`;
+  // Seconds of the recording that words a to b cover, with a little room so the first and last sounds aren't cut
+  function wordsSpan(tl, a, b) {
+    const sp = D.wordSpans(tl.ws, tl.dur, tl.we).slice(a, b + 1).filter(Boolean);
+    return sp.length ? [Math.max(0, sp[0][0] - 120) / 1000, (sp.at(-1)[1] + 200) / 1000] : null;
+  }
+  // Plays stretches of the reading for "Word by word" (passage-ui.js)
+  function passagePlayer(rec, tl) {
+    const me = {};
+    return {
+      play(a, b, cb) {
+        const span = wordsSpan(tl, a, b); if (!span || Player.id !== rec.id) return cb.taken();
+        window.VTClipPlay.stop();
+        Player.take(me); Player.onTaken = cb.taken;
+        Player.onTick = (s) => { if (!Player.playing) return; let k = -1; tl.ws.forEach((w, i) => { if (w != null && w <= s * 1000 && i >= a && i <= b) k = i; }); cb.word(k); };
+        Player.onState = () => { if (!Player.playing) cb.end(); };
+        Player.play(span[0], span[1]);
+      },
+      stop() { if (Player.owner === me) Player.pause(); },
+    };
+  }
+  // Keeps the sound of words a to b as a clip of its own; resolves to what to tell the person
+  async function keepClip(rec, a, b, quote, stats, tl) {
+    if (!tl) { const got = await Replay.get(rec.id); tl = got && got.tl; }
+    const span = tl && wordsSpan(tl, a, b);
+    if (!span || Player.id !== rec.id || !Player.buf) return 'That part has no sound to keep.';
+    const sr = Player.buf.sampleRate, x = Player.buf.getChannelData(0).slice(Math.floor(span[0] * sr), Math.ceil(span[1] * sr));
+    return window.VTPassageUI.Kept.add({ id: 'k' + Date.now().toString(36), at: new Date().toISOString(), reading: rec.id, title: rec.title, quote, stats, blob: wavBlob([x], sr) });
   }
   // the demo voice's measured reading on the same timeline, playable from its own audio
   function wireRefTimeline(box, el, rec) {
@@ -5212,6 +5300,7 @@
         <span class="tl-zoom" role="group" aria-label="Zoom"><button type="button" class="btn sm ghost" data-z="out" aria-label="Zoom out">−</button><button type="button" class="btn sm ghost" data-z="fit">Fit</button><button type="button" class="btn sm ghost" data-z="in" aria-label="Zoom in">+</button></span></div>
       <div class="tl-wrap"><div class="tl-scroll" tabindex="0" aria-label="Timeline, scrolls sideways"></div>
         <div class="tl-lanes" aria-hidden="true"></div></div>
+      ${hasAudio ? `${SPEC_KEY}<details class="spec-how small"><summary>How to read the spectrogram</summary><p>${SPEC_HOW}</p></details>` : ''}
       <div class="tl-readbox"><div class="tl-read${o.ref ? ' has-ref' : ''}${words ? '' : ' no-words'}" id="tl-read" aria-live="polite">${cueHtml({ note: o.hint, refWho: o.ref ? (o.refWho || 'demo voice') : null })}</div></div>`;
     const scroll = el.querySelector('.tl-scroll'), read = el.querySelector('#tl-read');
     let svg = null, head = null, cueG = null, playable = false, drag = null, grab = null, noClick = false;
@@ -5323,6 +5412,7 @@
       read.innerHTML = V.info || cueHtml({ note: o.hint, refWho }); restClock();
     };
     const hook = () => {
+      window.VTClipPlay.stop(); Player.take(V);
       Player.onTick = (s) => {
         if (!Player.playing) return;
         const ms = s * 1000; place(ms, !drag && !grab);
@@ -5423,9 +5513,9 @@
   }
   function beginRun() {
     const t = Reader.current; if (!t) return;
-    Player.stop();
+    Player.stop(); Prep.close();
     Run.on = true; Run.text = t; Run.maxIdx = 0; Run.start = Date.now(); Run.frames = [];
-    if (Spot.cur) { const T = TvY.spot; T.live = []; T.frozen = false; T.cmp = null; T.you = null; }
+    if (Spot.cur) { const T = TvY.spot; T.live = []; T.rearm = T.frozen; } // the last try's picture stays until you speak again
     Words.resetHeard();
     Run.gates = { voiced: 0, formants: 0, steady: 0, scored: 0, loose: 0, refused: 0 };
     stopRunAudio(); if (stream && state.running === 'mic') startRunAudio(stream);
@@ -5491,6 +5581,7 @@
       // words the highlight passed with no voice on them (a reason for no reading, not proof of a skip),
       // and the last word reached when the reading stopped early
       skip: mw.miss.length ? mw.miss : undefined, reach: reach >= 0 && reach < Reader.words.length - 1 ? reach : undefined,
+      bw: D.wordReport(fl, Reader.words.length).map(w => round(w.b)), // breathiness of each word, for the Claude coach
       byWord: D.wordReport(fl, Reader.words.length).map((w, i) => [Reader.words[i].text, w.p != null ? Math.round(w.p) : null, round(w.r), round(w.s)].concat(w.rough && w.r != null ? [1] : [])),
     };
     // the timeline is cut from the frames before endRun clears them
@@ -5503,7 +5594,7 @@
     if (rec.resonance == null && rec.sibS == null) {
       showReadingResult(null, 'Not enough voice was heard to score that reading, so nothing was saved. Check that the microphone is on and read a little louder.');
     } else {
-      Data.add('readings', rec);
+      Data.add('readings', rec); Lines.reading(rec);
       Replay.put(rec.id, { at: rec.at, tl });
       // the weakest sounds become suggested exercises in Practice
       const steps = buildPlan(st);
@@ -5545,9 +5636,22 @@
     try { if (set != null) localStorage.setItem('voicetrainer.refspec', set ? '1' : '0'); return localStorage.getItem('voicetrainer.refspec') === '1'; } catch (e) { return !!set; }
   }
   const refOn = () => { try { return localStorage.getItem(REF_KEY) === '1'; } catch (e) { return false; } };
+  // What the Claude coach (coach-ui.js) needs to know about a reading, and how it opens an exercise
+  function coachContext(rec, spots, prev) {
+    const name = (d) => d.title || d.cue || d.id;
+    return { rec, goal: state.goal, band: pitchBand(), res: target(), spots, history: prev,
+      vowelName: (k) => { const v = D.VOWEL_BY_KEY[k]; return v ? `"${v.cue.split(' ')[0]}" as in ${v.word}` : k; },
+      why: (i) => noResWhy(rec.byWord[i][0], rec.byWord[i][1], null),
+      exercises: GROUPS.flatMap(g => PRACTICE[g.key].map(d => ({ id: d.id, name: name(d) }))),
+      ids: { has: (id) => id[0] === 'v' || Data.d.readings.some(r => r.id === id) }, // v...: a recording, which forgets its own chat
+      get goalVoice() { const g = window.VTGoalUI.picked(); return g ? window.VTGoal.forCoach(rec, g.m) : ''; },
+      notes: () => Data.setting('coachNotes') || '', setNotes: (t) => Data.setting('coachNotes', t),
+      open: (id) => { const d = drillById(id); if (d) { Player.stop(); openDrill(d); } } };
+  }
   // A reading's result, or (rec.ref) the demo voice's measured reading of a passage. opt.ref: the demo voice's
   // measured reading of the same words, drawn as a dashed reference; opt.keep: redrawn in place (no scroll).
   function showReadingResult(rec, msg, opt = {}) {
+    window.VTRecordingUI.close();
     const box = $('rd-result'); box.hidden = false; box.rec = rec; box.cue = null; box.tlJump = null; box.refToken = null;
     Player.stop();
     if (!rec) { box.innerHTML = `<p>${msg}</p><div class="btn-row"><button type="button" class="btn sm" id="rd-close">Close</button></div>`; $('rd-close').onclick = () => { box.hidden = true; }; return; }
@@ -5580,22 +5684,34 @@
       ${isRef && clip ? `<p class="small">A neural voice (${escapeHtml(vv.name)}, Kokoro) reading this passage, made ahead of time and measured exactly the way your readings are. It sounds like a person, so its pitch moves and its vowels vary the way real speech does. Your own readings of this passage can show it as a dashed line: Compare with the neural voice.${infoHtml('About the neural voice reading', "Kokoro-82M, an open text-to-speech model, read each built-in passage once, and the model itself gave the moment each word starts, so the app knows where every word is. It reads in a feminine or a masculine voice, following the voice type in Voice settings; its pitch and resonance are its own. Your own passages use the demo voice, whose pitch and resonance you can set. Nothing here is saved.")}</p>`
         : isRef ? `<p class="small">The demo voice reading this passage at ${vv.pitch} Hz, resonance ${setRes} and brightness ${vv.bright} (${vv.style === 'natural' ? 'Natural' : 'Classic'}), measured exactly the way your readings are. Where a word reads far from what the voice was set to, the measuring falls short there, not the voice. Your own readings of this passage can show it as a dashed line: Compare with the demo voice.${infoHtml('About the demo voice reading', "The app makes this voice itself, from the passage's spelling and a pronunciation dictionary, so it knows exactly when each word starts and which vowels it should have. It is not a real speaker: its melody is simple and its consonants are rough, but its pitch and resonance are exactly what Voice settings asks for. Change those there and open this again to hear and measure another voice. Nothing here is saved.")}</p>`
         : `<p class="small muted">${rec.partial ? 'Read at least 70% of the passage for a reading to count in the trend.' : best != null ? (better(rec.resonance, best) || rec.resonance === best ? 'Your best resonance on this passage so far.' : `Your best on this passage is ${Math.round(best)}.`) : 'Your first full reading of this passage. Read it again another day to see the trend.'}</p>`}
+      ${isRef || rec.resonance == null || onTarget(Math.round(rec.resonance)) ? '' : `<p class="small rd-prep-tip">Resonance sat at ${Math.round(rec.resonance)}, and your goal is ${Math.round(lo)} to ${Math.round(hi)}. Two minutes of prep can help you find it again. <button type="button" class="btn sm" id="rd-prep-go">Prep, then read again</button></p>`}
       ${isRef ? '' : focusHtml(rec, spots)}
+      ${isRef ? '' : '<div id="rd-coach"></div><div id="rd-goal"></div><div id="rd-words"></div>'}
       ${weak.length ? `<p class="small"><b>Vowels furthest from your target:</b> ${weak.map(([k, s]) => `<button type="button" class="chip" data-weak="${k}">${D.VOWEL_BY_KEY[k].cue.split(' ')[0]} ${Math.round(s)}</button>`).join(' ')} <span class="muted">Tap one to practise it.</span></p>` : ''}
       ${refLine}
       <div class="tl" id="rd-tl" hidden></div>
       ${detail}
       <div class="btn-row"><button type="button" class="btn sm" id="rd-again">${isRef ? 'Read it yourself' : 'Read it again'}</button>${isRef ? '' : '<button type="button" class="btn sm ghost" id="rd-discard">Discard this reading</button><button type="button" class="btn sm ghost" id="rd-audio" hidden>Save audio</button>'}<button type="button" class="btn sm ghost" id="rd-close">Close</button></div>`;
     wireWordReport(box, rec, ref);
+    box.passage = null;
     wireTimeline(box, rec, ref);
     if (!isRef) wireFocus(box, rec, spots);
+    if (!isRef) {
+      const coach = window.VTCoachUI.mount($('rd-coach'), coachContext(rec, spots, prev));
+      window.VTGoalUI.mount($('rd-goal'), rec);
+      const gv = window.VTGoalUI.picked();
+      box.passage = window.VTPassageUI.mount($('rd-words'), { rec, spots, ref: gv ? window.VTGoal.lines(gv.m) : null, about: infoHtml('How word by word works', PASSAGE_HOW),
+        goals: { goal: state.goal, pitch: pitchBand(), res: target(), breath: breathBand() },
+        ask: (a, b, q) => coach.part(a, b, q), keep: (a, b, q, stats) => keepClip(rec, a, b, q, stats) });
+    }
     box.querySelectorAll('[data-weak], [data-vm]').forEach(b => b.addEventListener('click', () => { const def = DRILLS.vowels.find(d => d.vowel === (b.dataset.weak || b.dataset.vm)); if (def) openDrill(def); }));
+    if ($('rd-prep-go')) $('rd-prep-go').onclick = () => { box.hidden = true; Player.stop(); startReading(rec.text); Prep.open(); };
     $('rd-again').onclick = () => { box.hidden = true; Player.stop(); startReading(rec.text); };
     $('rd-close').onclick = () => { box.hidden = true; Player.stop(); };
     if (!isRef) $('rd-discard').onclick = (e) => {
       const b = e.currentTarget;
       if (!b.dataset.confirm) { b.dataset.confirm = '1'; b.textContent = 'Discard: tap again'; return; }
-      Data.remove('readings', rec.id); Replay.forget(rec.id); Player.stop(); box.hidden = true; renderReadings(); renderHome();
+      Data.remove('readings', rec.id); Replay.forget(rec.id); window.VTCoachUI.forget(rec.id); Player.stop(); box.hidden = true; renderReadings(); renderHome();
     };
     const rb = $('rd-ref');
     if (rb) {
@@ -5810,11 +5926,12 @@
     if (!rec.byWord || !rec.byWord.some(w => w[1] != null || w[2] != null)) return '';
     if (!spots.length) return `<div class="fs"><h4>Focus spots</h4><p class="small">Every phrase was on your goal for resonance and pitch. Nothing to single out this time.</p></div>`;
     const texts = rec.byWord.map(w => w[0]);
-    return `<div class="fs"><div class="section-head"><h4>Focus spots${infoHtml('What focus spots are', 'The bits of the passage where getting to your goal gains the most: how far each word was from it, added up over the phrase. Practise one on its own, a few times, and see the score after every try.')}</h4><button type="button" class="btn sm primary" data-spot="0">Practise ${spots.length > 1 ? 'all ' + spots.length : 'it'}</button></div>
+    return `<div class="fs"><div class="section-head"><h4>Focus spots${infoHtml('What focus spots are', 'The bits of the passage where getting to your goal gains the most: how far each word was from it, added up over the phrase. Practise one on its own, a few times, and see the score after every try.')}</h4><span class="btn-row"><button type="button" class="btn sm" data-lines>Line by line</button><button type="button" class="btn sm primary" data-spot="0">Practise ${spots.length > 1 ? 'all ' + spots.length : 'it'}</button></span></div>
       <ul class="fs-list">${spotItems(texts, spots, priorReadings(rec), true)}</ul></div>`;
   }
   function wireFocus(box, rec, spots) {
-    const texts = rec.byWord ? rec.byWord.map(w => w[0]) : [];
+    const texts = rec.byWord ? rec.byWord.map(w => w[0]) : [], ln = box.querySelector('[data-lines]');
+    if (ln) { ln.hidden = !Texts.all().some(t => t.id === rec.text); ln.onclick = () => startLines(rec.text); }
     box.querySelectorAll('[data-spot]').forEach(b => b.addEventListener('click', () => startSpots(rec.text, rec.title, texts, spots, +b.dataset.spot, wordObjs(rec.byWord))));
   }
   // the weak spots of the last few readings of a passage together, for the History panel
@@ -5831,76 +5948,127 @@
         : `<p class="small">Over your last ${use.length} readings every phrase was on your goal.</p>`);
     box.querySelectorAll('[data-spot]').forEach(b => b.addEventListener('click', () => startSpots(id, last.title, texts, spots, +b.dataset.spot, merged)));
   }
-  // A practice of one or more spots in the reader: Spot.cur = { textId, title, texts, words (the reading's
-  // [{ p, r }] per word), spots, k, tries: [{ st, words }] }
+  // ---- practising a passage in small pieces ----
+  // A practice of one or more stretches in the reader (ladder.js): the focus spots of a reading, or every line of a
+  // passage. Each stretch can be taken whole, in pairs of words or word by word, for the measures you choose to count.
+  // Spot.cur = { textId, title, texts, lines (true: the whole passage), words (each word's latest numbers, { p, r }),
+  // spots: [{ a, b, why }], k, rung: 'all' | 'pairs' | 'words', count, parts: [{ a, b }], part,
+  // tries: [{ st, words }] of this part, last: the verdict on the latest try, take: its sound }
   const Spot = { cur: null };
-  function startSpots(textId, title, texts, spots, k, words) {
+  const L = window.VTLadder, COUNT_KEY = 'voicetrainer.linecount', LINES_KEY = 'voicetrainer.lines';
+  const WHY = { pitch: 'pitch', res: 'resonance', both: 'both' }, goals = () => ({ goal: state.goal, pitch: pitchBand(), res: target() });
+  const Lines = {
+    all() { try { return JSON.parse(localStorage.getItem(LINES_KEY)) || {}; } catch (e) { return {}; } },
+    get(id) { return this.all()[`${state.goal}|${id}`] || {}; },
+    put(id, m) { const all = this.all(); all[`${state.goal}|${id}`] = m; try { localStorage.setItem(LINES_KEY, JSON.stringify(all)); } catch (e) {} },
+    count(set) { try { if (set) localStorage.setItem(COUNT_KEY, set); return localStorage.getItem(COUNT_KEY) || 'pitch'; } catch (e) { return set || 'pitch'; } },
+    wordsOf: (t) => t.body.split(/\s+/).filter(Boolean),
+    // a finished reading says which lines are on the goal now
+    reading(rec) { const t = rec.byWord.map(w => w[0]); this.put(rec.text, L.fromReading(this.get(rec.text), t, wordObjs(rec.byWord), goals())); },
+    tally(t) { const w = this.wordsOf(t), m = this.get(t.id), ls = L.lines(w); return { n: ls.length, green: ls.filter(l => L.green(m, L.key(w, l), this.count())).length, any: ls.some(l => m[L.key(w, l)]) }; },
+  };
+  const COUNT_NAME = { pitch: 'pitch', res: 'resonance', both: 'pitch and resonance together' };
+  function startLines(id) {
+    const t = Texts.all().find(x => x.id === id); if (!t) return;
+    const texts = Lines.wordsOf(t), last = fullReadings(id).filter(r => r.byWord && r.byWord.length === texts.length).at(-1), m = Lines.get(id);
+    const spots = L.lines(texts), k = spots.findIndex(l => !L.green(m, L.key(texts, l), Lines.count()));
+    startSpots(id, t.title, texts, spots, Math.max(0, k), last ? wordObjs(last.byWord) : null, true);
+  }
+  function startSpots(textId, title, texts, spots, k, words, lines) {
     if (!spots.length) return;
     cancelRun();
     Reader.show(); Reader.setFull(true);
     if (Texts.all().some(t => t.id === textId)) Reader.pick(textId);
-    Spot.cur = { textId, title, texts, words: words || texts.map(() => ({ p: null, r: null })), spots, k: k || 0, tries: [] };
+    Spot.cur = { textId, title, texts, lines: !!lines, words: (words || texts.map(() => ({ p: null, r: null }))).slice(), spots, k: k || 0, rung: 'all', count: Lines.count() };
+    if (!lines) Spot.cur.count = spots[k || 0].why === 'pitch' ? 'pitch' : spots[k || 0].why === 'resonance' ? 'res' : 'both';
     loadSpot();
   }
-  function loadSpot() {
+  const spotKey = (S, sp) => L.key(S.texts, sp);
+  const spotGreen = (S, sp) => L.green(Lines.get(S.textId), spotKey(S, sp), S.count);
+  function loadSpot(rung) {
     const S = Spot.cur, sp = S.spots[S.k];
-    S.tries = []; S.msg = '';
+    if (rung) S.rung = rung;
+    if (sp.b === sp.a) S.rung = 'all';
+    S.parts = L.parts(S.texts, sp, S.rung); S.part = 0; S.won = false;
+    loadPart();
+  }
+  function loadPart() {
+    const S = Spot.cur, pt = S.parts[S.part];
+    clearTimeout(S.timer); S.tries = []; S.last = null; S.moving = false; S.before = S.words.slice(pt.a, pt.b + 1); S.msg = '';
     $('reader-form').hidden = true; $('reader-text').hidden = false; $('reader').classList.remove('editing');
-    Reader.render({ id: S.textId, title: S.title, body: S.texts.slice(sp.a, sp.b + 1).join(' ') });
+    Reader.render({ id: S.textId, title: S.title, body: S.texts.slice(pt.a, pt.b + 1).join(' ') });
     $('reader').classList.add('spot');
-    tvySetSpot(S, sp);
+    tvySetSpot(S, pt);
     beginRun();
     paintSpot();
+    $('reader-spot').scrollTop = 0;
   }
+  // what comes after a part that's on the goal: the next part, then the next step (words, pairs, whole), then the next line
+  function nextPart() {
+    const S = Spot.cur; if (!S) return;
+    clearTimeout(S.timer);
+    if (S.part + 1 < S.parts.length) { S.part++; return loadPart(); }
+    if (S.rung === 'words') return loadSpot(S.parts.length > 1 ? 'pairs' : 'all');
+    if (S.rung === 'pairs') return loadSpot('all');
+    nextSpot();
+  }
+  function nextSpot() {
+    const S = Spot.cur, n = S.spots.length;
+    if (S.lines) for (let d = 1; d <= n; d++) { const k = (S.k + d) % n; if (!spotGreen(S, S.spots[k]) && d < n) { S.k = k; return loadSpot('all'); } }
+    if (S.lines && S.spots.every(sp => spotGreen(S, sp))) { cancelRun(); S.won = true; return paintSpot(); }
+    S.k = (S.k + 1) % n; loadSpot('all');
+  }
+  function setCount(c) { const S = Spot.cur; S.count = Lines.count(c); S.won = false; clearTimeout(S.timer); renderReadings(); loadPart(); }
   function endSpots() {
     if (!Spot.cur) return;
+    clearTimeout(Spot.cur.timer); spotQuiet();
     Spot.cur = null; TvY.spot.el = null; TvY.spot.cfg = null;
     $('reader').classList.remove('spot');
     $('reader-spot').hidden = true;
     if (Run.on) cancelRun();
+    renderReadings();
   }
-  function finishSpot() {
-    const S = Spot.cur, sp = S.spots[S.k];
-    const wr = D.wordReport(Run.frames, Reader.words.length), st = D.spotStats(sp, wr);
-    tvyFreeze(TvY.spot);
-    endRun(); session = newSession(); resetSessionViews();
-    if (st.r == null && st.p == null) { S.msg = 'Not enough voice was heard to score that try. Read it again a little louder.'; paintSpot(); return; }
-    S.tries.push({ st, words: wr });
-    const pitchSpot = sp.why === 'pitch', score = pitchSpot ? st.p : st.r;
-    if (score != null) recordPractice({ id: spotId(S.textId, sp), label: `“${clipQuote(S.texts, sp)}”`, kind: pitchSpot ? 'spotpitch' : 'spot', score: Math.round(score * 10) / 10 });
-    S.msg = '';
+  function spotQuiet() { if (tvySrc) { tvySrc.onended = null; try { tvySrc.stop(); } catch (e) {} tvySrc = null; } if (Spot.cur) Spot.cur.playing = ''; }
+  // plays the reference or your latest try; the microphone waits, so it doesn't score what comes out of the speakers
+  function spotHear(what) {
+    const S = Spot.cur, again = S.playing === what; clearTimeout(S.timer); spotQuiet();
+    if (again) { beginRun(); return paintSpot(); }
+    const c = TvY.spot.cfg, x = what === 'me' ? S.take : c && c.x && { x: c.x, fs: c.fs }; if (!x) return;
+    if (Run.on) cancelRun();
+    S.playing = what; tvyPlayRaw(x.x, x.fs);
+    tvySrc.onended = () => { tvySrc = null; S.playing = ''; if (Spot.cur === S) setTimeout(() => { if (Spot.cur === S && !S.playing && !Run.on && !S.won) { beginRun(); paintSpot(); } }, 250); };
     paintSpot();
   }
-  // how a word is off, in plain words: resonance dark or bright, pitch low or high
-  function offWord(w, why) {
-    const fem = state.goal === 'fem', f = D.wordShortfall(w, focusOpts()), out = [];
-    if (why !== 'pitch' && f.r > 0) out.push(`${fem ? 'dark' : 'bright'} (${Math.round(w.r)})`);
-    if (why !== 'resonance' && f.p > 0) out.push(`${fem ? 'low' : 'high'} (${Math.round(w.p)} Hz)`);
-    return out.join(' and ');
+  function finishSpot() {
+    const S = Spot.cur, sp = S.spots[S.k], pt = S.parts[S.part], whole = S.rung === 'all', one = pt.b - pt.a < 2;
+    // which sound belongs to which word is worked out again now the whole try is there: the highlight is only a live guess
+    const script = Reader.words.map(w => w.text), al = D.alignByClass(Run.frames, script);
+    const fl = al && al.last >= script.length - 1 ? D.readingVowels(D.retagFrames(Run.frames, al.ws), script, PRON).frames : Run.frames;
+    const wr = D.wordReport(fl, script.length), texts = S.texts.slice(pt.a, pt.b + 1);
+    const on = Run.frames.filter(f => f.f0 > 0 || f.kd === 's');
+    if (on.length && Tap.n > 0) { // its sound, to hear back
+      const fs = Tap.ring.fs, z = Tap.ring.total, at = (t) => z - (performance.now() - t) / 1000 * fs;
+      S.take = { x: Tap.ring.slice(at(on[0].t - 250), at(on.at(-1).t + 200)), fs };
+    }
+    tvyFreeze(TvY.spot);
+    endRun(); session = newSession(); resetSessionViews();
+    if (!wr.some(w => w.p != null || w.r != null)) { S.last = null; S.msg = "I didn't catch enough voice there. Try it a little louder."; S.timer = setTimeout(listenAgain, 900); return paintSpot(); }
+    const j = L.judge(wr, goals(), S.count), why = WHY[S.count], st = D.clipStats(wr);
+    S.tries.push({ st, words: wr }); S.last = j; S.msg = '';
+    wr.forEach((w, i) => { const o = S.words[pt.a + i]; S.words[pt.a + i] = { p: w.p != null ? w.p : o.p, r: w.r != null ? w.r : o.r, now: true }; });
+    if (whole) {
+      Lines.put(S.textId, L.mark(Lines.get(S.textId), spotKey(S, sp), j));
+      const score = why === 'pitch' ? st.p : st.r;
+      if (score != null) recordPractice({ id: spotId(S.textId, sp), label: `“${clipQuote(S.texts, sp)}”`, kind: why === 'pitch' ? 'spotpitch' : 'spot', score: Math.round(score * 10) / 10 });
+    }
+    S.unread = j.unread ? (S.unread || 0) + 1 : 0;
+    const pass = j.ok || (one && S.unread > 1); // a word too short to measure doesn't hold you up
+    if (pass && !j.ok) S.unread = 0;
+    // on the goal: on to the next piece by itself. Not yet: it listens for another try straight away
+    S.moving = pass; S.timer = setTimeout(pass ? nextPart : listenAgain, pass ? (one ? 1400 : 2600) : 500);
+    paintSpot();
   }
-  // the verdict after a try: overall, then which words moved, then what is left
-  function spotVerdict(c, sp, texts) {
-    const n = c.gaps.length - 1, last = c.gaps[n], first = c.gaps[0], q = (w, i) => `“${escapeHtml(texts[sp.a + i].replace(/[.,;:!?"]+$/g, '').replace(/^["“]/, ''))}”`;
-    const list = (xs) => (xs.length <= 1 ? xs.join('') : xs.slice(0, -1).join(', ') + ' and ' + xs.at(-1));
-    let head;
-    if (last == null) head = 'This try had no numbers for the words that were off. Read it again a little louder.';
-    else if (last === 0) head = n > 1 && c.gaps.slice(1, -1).every(g => g === 0) ? 'On your goal again. That is how it sticks.' : 'All on your goal this time.';
-    else if (first == null) head = 'Scored. There were no numbers for these words in the reading, so compare your tries with each other.';
-    else if (last < first * 0.85) head = `Closer than in the reading${c.best === n - 1 && n > 1 ? ', and your closest try yet' : c.best !== n - 1 ? `, though try ${c.best + 1} was closer` : ''}.`;
-    else if (last > first * 1.15) head = 'Further from your goal than in the reading. Tap Hear it read, then try again slowly.';
-    else head = 'About the same as in the reading.';
-    const reached = [], moved = [];
-    c.words.forEach((w, i) => {
-      if (w.state === 'reached') reached.push(q(w, i));
-      else if (w.state === 'better') moved.push(`${q(w, i)} moved closer but is still ${offWord(w.last, sp.why)}`);
-      else if (w.state === 'worse') moved.push(`${q(w, i)} moved away and is ${offWord(w.last, sp.why)}`);
-      else if (w.gap1 > 0) moved.push(`${q(w, i)} is still ${offWord(w.last, sp.why)}`);
-    });
-    const parts = [head];
-    if (reached.length) parts.push(`${list(reached)} reached your goal.`);
-    if (moved.length) parts.push(moved.join('; ') + '.');
-    return parts.join(' ');
-  }
+  function listenAgain() { const S = Spot.cur; if (!S || Run.on || S.playing || Prep.on) return; beginRun(); paintSpot(); }
   // bars for the reading and each try: how far from the goal, shorter is better
   function spotBars(c) {
     const W = 28, G = 8, H = 56, T = 4, n = c.gaps.length, max = Math.max(5, ...c.gaps.filter(g => g != null));
@@ -5915,26 +6083,70 @@
     const w = n * (W + G) - G;
     return `<svg class="rs-bars" width="${w}" height="${H + 16}" viewBox="0 0 ${w} ${H + 16}" role="img" aria-label="Distance from your goal in the reading and each try"><line class="rs-base" x1="0" x2="${w}" y1="${H}" y2="${H}"/>${svg}</svg>`;
   }
+  // the quick reset for the open stretch, going by the latest numbers
+  function spotTip() {
+    const S = Spot.cur; if (!S) return null;
+    const pt = S.parts[S.part], why = WHY[S.count], gaps = S.words.slice(pt.a, pt.b + 1).map(w => D.wordShortfall(w, focusOpts()));
+    return window.VTSpotTips.reset({ words: S.texts.slice(pt.a, pt.b + 1), gaps, why, goal: state.goal, band: pitchBand(), vowels: (w) => D.wordVowels(w, PRON).keys });
+  }
+  // the numbers under a word, for the measures that count: ✓ on the goal, ↑ or ↓ which way it needs to go
+  function wordMarks(w, count) {
+    const d = L.side(w, goals()), out = [];
+    if (count !== 'res') out.push({ v: w.p > 0 ? Math.round(w.p) : null, d: d.p });
+    if (count !== 'pitch') out.push({ v: w.r != null ? Math.round(w.r) : null, d: d.r });
+    const read = out.filter(x => x.d != null);
+    return { cls: !read.length ? '' : read.every(x => x.d === 0) ? 'ok' : 'off', html: out.map(x => (x.v == null ? '–' : `${x.v}${x.d === 0 ? ' ✓' : x.d < 0 ? ' ↑' : ' ↓'}`)).join(' · ') };
+  }
+  const segHtml = (id, label, items, cur) => `<span class="ld-set"><span class="small muted" id="${id}-l">${label}</span><span class="seg" role="radiogroup" aria-labelledby="${id}-l" id="${id}">${items.map(([k, t]) => `<button type="button" role="radio" data-k="${k}" aria-checked="${k === cur}">${t}</button>`).join('')}</span></span>`;
+  // the picture's key, in plain words, beside every spectrogram with the three lines
+  const SPEC_KEY = `<p class="small spec-key"><span><i class="dot f1"></i>Jaw: higher is more open</span><span><i class="dot f2"></i>Tongue: higher is further forward</span><span><i class="dot f3"></i>Lips and larynx: higher is smaller</span></p>`;
+  const SPEC_HOW = 'Time runs left to right. Low sounds are at the bottom, high ones at the top, and the stronger the colour, the louder. The three lines are the resonances of your whole throat and mouth (F1, F2, F3), not separate chambers, but each mostly follows one part: amber your jaw, pink your tongue, blue your lips and how high your larynx sits. Every vowel has its own pattern, so compare the same word with itself. A brighter voice shifts all three up; a darker one shifts them down. Colour high up with no lines is a hiss, like s or sh.';
   function paintSpot() {
     const S = Spot.cur, box = $('reader-spot'); if (!S) return;
-    const sp = S.spots[S.k], why = sp.why, before = S.words.slice(sp.a, sp.b + 1);
-    const c = D.compareTries(before, S.tries.map(t => t.words), why, focusOpts());
-    const fmt = (w) => (w ? [why !== 'pitch' ? (w.r != null ? Math.round(w.r) : '–') : null, why !== 'resonance' ? (w.p > 0 ? Math.round(w.p) + ' Hz' : '–') : null].filter(v => v != null).join(' · ') : '–');
-    const ARROW = { reached: '✓', better: '↑', worse: '↓', same: '=', on: '✓', none: '' };
-    const chips = c.words.map((w, i) => `<li class="rs-w ${w.state}${w.gap1 > 0 ? ' off' : ''}"><b>${escapeHtml(S.texts[sp.a + i])}</b><span>${fmt(w.before)}${S.tries.length ? ` → ${fmt(w.last)} <i aria-hidden="true">${ARROW[w.state]}</i>` : ''}</span></li>`).join('');
-    const showMsg = S.msg || (Run.on ? (S.tries.length ? `Try ${S.tries.length + 1}: read the line, then pause.` : 'Read the line aloud. It scores itself when you reach the end and pause, or press Finish.') : '');
+    const sp = S.spots[S.k], pt = S.parts[S.part], n = S.spots.length, noun = S.lines ? 'line' : 'snippet', g = goals(), green = S.spots.filter(x => spotGreen(S, x)).length;
+    const open = box.querySelector('.ld-more') ? box.querySelector('.ld-more').open : false;
     box.hidden = false;
-    box.innerHTML = `<div class="rs-head"><b>Focus spot${S.spots.length > 1 ? ` ${S.k + 1} of ${S.spots.length}` : ''}</b><span class="muted small">${escapeHtml(spotWhat(sp))}</span></div>
-      <div class="rs-body">${S.tries.length ? `<figure class="rs-fig">${spotBars(c)}<figcaption class="small muted">Distance from your goal: R is the reading, then each try. Shorter is better.</figcaption></figure>` : ''}
-      <div class="rs-cmp"><p class="small muted rs-cap">${S.tries.length ? `Each word: in the reading → try ${S.tries.length}` : 'Each word in the reading'} (${why === 'pitch' ? 'pitch' : why === 'resonance' ? 'resonance' : 'resonance · pitch'})</p><ul class="rs-words">${chips}</ul></div></div>
-      ${S.tries.length && !Run.on && !S.msg ? `<p class="rs-verdict">${spotVerdict(c, sp, S.texts)}</p>` : ''}
-      <p class="small rs-msg">${escapeHtml(showMsg)}</p>
-      <figure class="tvy" id="rs-tvy"></figure>
-      <div class="btn-row">${Run.on ? '' : '<button type="button" class="btn sm primary" id="rs-again">Again</button>'}${S.spots.length > 1 ? `<button type="button" class="btn sm" id="rs-next">${S.k + 1 < S.spots.length ? 'Next spot' : 'First spot'}</button>` : ''}<button type="button" class="btn sm ghost" id="rs-done">Done</button></div>`;
+    if (S.won) {
+      const next = { pitch: 'res', res: 'both' }[S.count];
+      box.innerHTML = `<div class="ld-won"><h3>Every line is green for ${COUNT_NAME[S.count]}.</h3><p>${next ? `Next, go round again for ${COUNT_NAME[next]}${next === 'both' ? '' : ' on its own'}, or read the whole passage and see how much of it holds.` : 'Now read the whole passage and see how much of it holds.'}</p><div class="btn-row">${next ? `<button type="button" class="btn primary" id="ld-next">Work on ${COUNT_NAME[next]}</button>` : ''}<button type="button" class="btn${next ? '' : ' primary'}" id="ld-read">Read the whole passage</button><button type="button" class="btn ghost" id="rs-done">Close</button></div></div>`;
+      if (next) $('ld-next').onclick = () => { S.count = Lines.count(next); S.won = false; const k = S.spots.findIndex(x => !spotGreen(S, x)); S.k = Math.max(0, k); loadSpot('all'); };
+      $('ld-read').onclick = () => startReading(S.textId); $('rs-done').onclick = () => $('reader-close').click();
+      return;
+    }
+    const map = n > 1 ? `<ol class="ld-map" aria-label="${S.lines ? 'Lines' : 'Snippets'}">${S.spots.map((x, i) => { const ok = spotGreen(S, x); return `<li><button type="button" data-i="${i}" class="${ok ? 'ok' : ''}"${i === S.k ? ' aria-current="true"' : ''} aria-label="${noun} ${i + 1}${ok ? ', on your goal' : ''}" title="${escapeHtml(clipQuote(S.texts, x))}">${ok ? '✓' : i + 1}</button></li>`; }).join('')}</ol>` : '';
+    const words = S.texts.slice(sp.a, sp.b + 1).map((t, i) => { const at = sp.a + i, m = wordMarks(S.words[at], S.count), here = at >= pt.a && at <= pt.b; return `<button type="button" class="ld-w ${here ? 'here ' : ''}${m.cls}${S.words[at].now ? '' : ' old'}" data-w="${at}" title="Practise this word"><b>${escapeHtml(t)}</b><span>${m.html}</span></button>`; }).join('');
+    const c = S.tries.length ? D.compareTries(S.before, S.tries.map(t => t.words), WHY[S.count], focusOpts()) : null;
+    const piece = S.rung === 'all' ? `the ${noun}` : pt.a === pt.b ? `“${escapeHtml(S.texts[pt.a].replace(/[.,;:!?]+$/, ''))}”` : `“${escapeHtml(clipQuote(S.texts, pt))}”`;
+    const verdict = S.last ? `<b>${S.last.ok ? 'On your goal.' : S.last.unread ? "Couldn't tell." : 'Not yet.'}</b> ${escapeHtml(L.say(S.last, S.texts.slice(pt.a, pt.b + 1), g, S.count))}` : escapeHtml(S.msg);
+    const now = S.playing ? (S.playing === 'me' ? 'Playing your try.' : 'Playing the reference voice.') : Run.on ? `${S.last && !S.last.ok ? 'Listening again' : 'Listening'}: say ${piece}, then pause.` : S.last && S.moving ? 'Moving on…' : '';
+    const stuck = S.rung === 'all' && S.last && !S.last.ok && sp.b > sp.a;
+    box.innerHTML = `<div class="ld-head"><b>${S.lines ? 'Line' : 'Snippet'} ${S.k + 1} of ${n}</b><span class="small muted">${n > 1 ? `${green} of ${n} green for ${COUNT_NAME[S.count]}` : ''}</span><button type="button" class="btn sm ghost" id="rs-done">Done</button></div>
+      ${map}
+      <div class="ld-sets">${segHtml('ld-count', 'What counts', [['pitch', 'Pitch'], ['res', 'Resonance'], ['both', 'Both']], S.count)}${sp.b > sp.a ? segHtml('ld-rung', 'Practise it', [['words', 'Word by word'], ['pairs', 'In pairs'], ['all', `Whole ${noun}`]], S.rung) : ''}</div>
+      <div class="ld-text${S.rung === 'all' ? '' : ' piece'}">${words}</div>
+      <p class="small muted ld-cap">${S.count === 'pitch' ? `Pitch in Hz. Goal: ${g.pitch[0]} to ${g.pitch[1]}.` : S.count === 'res' ? `Resonance score. Goal: ${state.goal === 'fem' ? g.res[0] + ' or more' : g.res[1] + ' or less'}.` : `Pitch in Hz (goal ${g.pitch[0]} to ${g.pitch[1]}) · resonance (goal ${state.goal === 'fem' ? g.res[0] + ' or more' : g.res[1] + ' or less'}).`} ↑ needs to go up, ↓ down, – couldn't be read.${S.words.slice(sp.a, sp.b + 1).some(w => !w.now && (w.p || w.r != null)) ? ' Faded numbers are from your last reading.' : ''}</p>
+      <div class="ld-say" aria-live="polite"><p class="${S.last ? (S.last.ok ? 'ok' : 'off') : ''}">${verdict}</p><p class="ld-now${Run.on ? ' on' : ''}">${now}</p></div>
+      <div class="btn-row">${stuck ? `<button type="button" class="btn sm primary" id="ld-break">Break it into words</button>` : ''}<button type="button" class="btn sm" id="ld-score"${Run.on ? '' : ' disabled'}>I've said it</button><button type="button" class="btn sm" id="ld-ref">${S.playing === 'ref' ? '■ Stop' : '▶ Hear it'}</button>${S.take ? `<button type="button" class="btn sm" id="ld-me">${S.playing === 'me' ? '■ Stop' : '▶ Hear me'}</button>` : ''}<button type="button" class="btn sm ghost" id="ld-skip">${S.last && S.last.ok ? 'Next' : 'Skip'}</button></div>
+      ${S.last && S.last.ok ? '' : `<p class="small rs-tip">${escapeHtml(spotTip().hint)} <button type="button" class="linkish" id="rs-reset">Show the steps</button></p>`}
+      <details class="ld-more"${open ? ' open' : ''}><summary>Compare your tries and sound pictures</summary>
+        ${c ? `<figure class="rs-fig">${spotBars(c)}<figcaption class="small muted">Distance from your goal: ${S.before.some(w => w.p || w.r != null) ? 'R is before, then' : ''} each try. Shorter is better.</figcaption></figure>` : '<p class="small muted">Your tries of this piece will be compared here.</p>'}
+        <figure class="tvy" id="rs-tvy"></figure></details>`;
     tvyAttach(TvY.spot, $('rs-tvy'));
-    const again = $('rs-again'); if (again) again.onclick = () => { S.msg = ''; beginRun(); paintSpot(); };
-    const next = $('rs-next'); if (next) next.onclick = () => { cancelRun(); S.k = (S.k + 1) % S.spots.length; loadSpot(); };
-    $('rs-done').onclick = () => { $('reader-close').click(); };
+    box.querySelector('.ld-more').addEventListener('toggle', () => tvyDraw(TvY.spot));
+    const on = (id, f) => { const b = $(id); if (b) b.onclick = f; };
+    const segs = (id, f) => { const b = $(id); if (b) b.querySelectorAll('button').forEach(x => { x.onclick = () => f(x.dataset.k); }); };
+    segs('ld-count', setCount); segs('ld-rung', (k) => { clearTimeout(S.timer); spotQuiet(); loadSpot(k); });
+    box.querySelectorAll('.ld-map button').forEach(b => { b.onclick = () => { clearTimeout(S.timer); spotQuiet(); S.k = +b.dataset.i; loadSpot('all'); }; });
+    box.querySelectorAll('.ld-w').forEach(b => { b.onclick = () => { clearTimeout(S.timer); spotQuiet(); S.rung = 'words'; S.parts = L.parts(S.texts, sp, 'words'); const w = +b.dataset.w; let i = S.parts.findIndex(x => x.a === w); if (i < 0) { S.parts.push({ a: w, b: w }); S.parts.sort((x, y) => x.a - y.a); i = S.parts.findIndex(x => x.a === w); } S.part = i; loadPart(); }; });
+    on('ld-break', () => loadSpot('words')); on('ld-score', () => spotNow()); on('ld-ref', () => spotHear('ref')); on('ld-me', () => spotHear('me'));
+    on('ld-skip', () => { spotQuiet(); nextPart(); });
+    on('rs-reset', () => { clearTimeout(S.timer); spotQuiet(); Prep.open(); $('reader-prep').focus({ preventScroll: true }); });
+    on('rs-done', () => $('reader-close').click());
+  }
+  // "I've said it" or the space bar: score what was heard without waiting for the pause
+  function spotNow() {
+    if (!Run.on || Spot.ending || !Run.frames.some(f => f.f0 > 0)) return;
+    const run = Run.start; Spot.ending = setTimeout(() => { Spot.ending = 0; if (Run.on && Spot.cur && Run.start === run) finishSpot(); }, 350);
   }
   function wireWordReport(box, rec, ref) {
     const svg = box.querySelector('.wr-svg'); if (!svg) return;
@@ -5981,6 +6193,10 @@
       dv.title = `Hear the ${RefRead.whoFor(t)} read it, and see what the app measures`;
       dv.addEventListener('click', () => showRefResult(t));
       li.querySelector('.rd-actions').appendChild(dv);
+      const tl = Lines.tally(t), lb = document.createElement('button'); lb.type = 'button'; lb.className = 'btn sm'; lb.textContent = 'Line by line';
+      lb.title = 'Work through it a line at a time until every line is on your goal'; lb.addEventListener('click', () => startLines(t.id));
+      li.querySelector('.rd-actions').insertBefore(lb, dv);
+      if (tl.any) { const p = document.createElement('span'); p.className = 'rd-green small'; p.innerHTML = `<i style="--part:${tl.green / tl.n}"></i>${tl.green} of ${tl.n} lines green for ${COUNT_NAME[Lines.count()]}`; li.querySelector('.rd-text').append(p); }
       if (t.id.startsWith('u-')) {
         const e = document.createElement('button'); e.type = 'button'; e.className = 'btn sm ghost'; e.textContent = 'Edit';
         e.addEventListener('click', () => { Reader.show(); Reader.setFull(true); Reader.editForm(Texts.user.find(x => x.id === t.id)); });
@@ -6027,7 +6243,7 @@
       del.type = 'button'; del.textContent = 'Delete';
       del.addEventListener('click', () => {
         if (!del.dataset.confirm) { del.dataset.confirm = '1'; del.textContent = 'Confirm delete'; return; }
-        Data.remove('readings', r.id); Replay.forget(r.id); renderReadings(); renderHome();
+        Data.remove('readings', r.id); Replay.forget(r.id); window.VTCoachUI.forget(r.id); renderReadings(); renderHome();
       });
       td.appendChild(del); tr.appendChild(td); tb.appendChild(tr);
     }
@@ -7080,15 +7296,16 @@
     },
   };
   // ---- "Check my readings" (Settings): one vowel held eight ways, then D.readingsCheck ----
-  function saveWav(parts, sr, name) {
+  function wavBlob(parts, sr) {
     const n = parts.reduce((a, x) => a + x.length, 0), b = new DataView(new ArrayBuffer(44 + n * 2));
     const w = (o, t) => { for (let i = 0; i < t.length; i++) b.setUint8(o + i, t.charCodeAt(i)); };
     w(0, 'RIFF'); b.setUint32(4, 36 + n * 2, true); w(8, 'WAVEfmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true);
     b.setUint32(24, sr, true); b.setUint32(28, sr * 2, true); b.setUint16(32, 2, true); b.setUint16(34, 16, true); w(36, 'data'); b.setUint32(40, n * 2, true);
     let o = 44; for (const x of parts) for (let i = 0; i < x.length; i++, o += 2) b.setInt16(o, Math.max(-32768, Math.min(32767, Math.round(x[i] * 32767))), true);
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
-    a.download = `${name}-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.wav`;
-    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    return new Blob([b], { type: 'audio/wav' });
+  }
+  function saveWav(parts, sr, name) {
+    saveFile(wavBlob(parts, sr), `${name}-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.wav`);
   }
   // Self-paced: each step records from your first sound, coaches you live (same note? brighter than dark? airy enough?)
   // and waits for Next, so nothing moves on before you do. Redo throws the step away. The last KEEP seconds of a step
@@ -7321,7 +7538,7 @@
     // an open exercise was set up for the other goal (zones, examples, checker): start it again for this one
     if (state.drill) selectDrill(state.drill.def, true); else renderDrillGrid();
     if (state.plan) renderPlan();
-    renderSession(); renderReadings(); renderPracticeHistory(); renderHome();
+    renderSession(); renderReadings(); renderPracticeHistory(); renderHome(); Prep.paint();
     const rd = $('rd-result'); if (rd && !rd.hidden && rd.rec && rd.rec.goal !== goal) rd.hidden = true;
   }
   // everything that shows the target pitch band
@@ -7334,12 +7551,82 @@
     if (Data.d) renderSession();
     const rd = $('rd-result'); if (rd && !rd.hidden && rd.rec) showReadingResult(rd.rec);
   }
+  // ---- goal voices (goalvoice-ui.js): someone else's clip, measured the way readings are ----
+  const RECS_HOW = 'A recording of you talking (a voice message, a call, a game) turned into text on this device and measured like a reading. A mark shows where the middle of a whole line moved well away from where your voice had settled: about 2.5 semitones of pitch, 9 points of resonance or 11 of breathiness. Smaller wobbles are normal speech and aren\'t marked. It works with English, up to 10 minutes, and best with one person close to the microphone: another voice, music or game sound gets written down and measured too. Some words will be wrong. The last 10 recordings are kept in this browser. Nothing is uploaded; your coach gets the text and numbers only if you ask.';
+  const GOAL_KEEP_HZ = 24000; // kept clips' sample rate: enough to hear an s, half the space
+  const GOAL_HOW = 'A clip of someone else, measured the way your readings are: pitch, resonance, breathiness and "s" brightness. Pick Compare and it appears next to your readings, as a dashed line in the word graphs, and your coach gets its numbers (never the clip or its name). A screen recording of a video works too: pick the part with the voice, up to a minute and a half. Choose one person talking, close to the microphone. Music, echo or a second voice throws the measuring off. With two or more voices, you also get the zone they share, and can compare with that instead. The clip stays in this browser and goes when you delete it. Voices differ in size, so treat it as a direction rather than something to match exactly. Its pitch can sit outside your own pitch goal, which stays as it is unless you change it.';
+  // The sound of an audio or video file as one channel
+  async function decodeGoalClip(file, tell) {
+    ensureCtx();
+    let b = null;
+    try { b = await ctx.decodeAudioData(await file.arrayBuffer()); } catch (e) { return listenToFile(file, tell); }
+    const x = new Float32Array(b.length);
+    for (let c = 0; c < b.numberOfChannels; c++) { const y = b.getChannelData(c); for (let i = 0; i < x.length; i++) x[i] += y[i] / b.numberOfChannels; }
+    return { x, fs: b.sampleRate };
+  }
+  // ---- Your recordings (recording-ui.js) ----
+  const REC_LEAD = 0.06; // the speech model places a word a little after it starts
+  // Measures a transcribed recording like a reading, word by word; resolves to { rec, tl }
+  function measureRecording(x, fs, words, tell) {
+    const texts = words.map(w => w.text), starts = words.map((w, i) => Math.max(i ? words[i - 1].b - REC_LEAD : 0, w.a - REC_LEAD)), ends = words.map((w, i) => Math.max(starts[i] + 0.04, w.b));
+    const it = D.analyzeReadingSteps(x, fs, texts, starts.map((a, i) => [a, ends[i]]), PRON, 200);
+    return new Promise((done, fail) => {
+      const step = () => {
+        try {
+          const t0 = performance.now(); let r;
+          do r = it.next(); while (!r.done && performance.now() - t0 < 40);
+          if (!r.done) { tell(r.value); return setTimeout(step, 0); }
+          // a pause belongs to no word: what is heard there (another voice, a chair) shouldn't count for the word before it
+          const out = r.value, fr = out.frames.filter(f => f.t / 1000 <= ends[f.i] + 0.15 && f.t / 1000 >= starts[f.i] - 0.1);
+          const { tl, x: snd, fs: rate, ref, voice, ...rec } = refRecord({ k: '', t: { id: '', title: '' }, words: texts, starts, ends, x, fs, voice: null }, Object.assign({}, out, { frames: fr, pitch: fr.filter(f => f.f0 > 0).map(f => f.f0) }));
+          rec.heard = true; rec.bw = D.wordReport(fr, texts.length).map(w => (Number.isFinite(w.b) ? Math.round(w.b * 10) / 10 : null));
+          done({ rec, tl: { ws: tl.ws, we: ends.map(b => Math.round(b * 1000)), dur: Math.round(x.length / fs * 1000) } });
+        } catch (e) { fail(e); }
+      };
+      step();
+    });
+  }
+  // Some browsers can play a video whose sound they won't decode on its own: play it silently and take the sound as it comes
+  const LISTEN_MAX_S = 180;
+  function listenToFile(file, tell) {
+    return new Promise((done, fail) => {
+      const v = document.createElement('video'), url = URL.createObjectURL(file), got = []; let sp = null, src = null, over = false, idle = 0;
+      const end = (err) => {
+        if (over) return; over = true; clearTimeout(idle);
+        v.pause(); if (src) src.disconnect(); if (sp) { sp.onaudioprocess = null; sp.disconnect(); } v.removeAttribute('src'); v.load(); URL.revokeObjectURL(url);
+        const n = got.reduce((a, g) => a + g.length, 0); if (err || n < ctx.sampleRate) return fail(err || new Error('no sound'));
+        const x = new Float32Array(n); let at = 0; for (const g of got) { x.set(g, at); at += g.length; }
+        done({ x, fs: ctx.sampleRate });
+      };
+      const alive = () => { clearTimeout(idle); idle = setTimeout(() => end(new Error('stalled')), 8000); };
+      v.playsInline = true; v.preload = 'auto'; v.onerror = () => end(new Error('cannot play')); v.onended = () => end();
+      try {
+        src = ctx.createMediaElementSource(v); sp = ctx.createScriptProcessor(4096, 2, 1); // its output stays silent
+        sp.onaudioprocess = (e) => {
+          if (v.paused || !v.currentTime) return;
+          const l = e.inputBuffer.getChannelData(0), r = e.inputBuffer.getChannelData(1), m = new Float32Array(l.length);
+          for (let i = 0; i < m.length; i++) m[i] = (l[i] + r[i]) / 2;
+          got.push(m); alive(); tell(`Taking the sound from the video as it plays, silently… ${Math.round(v.currentTime)} of ${Math.round(Math.min(v.duration || 0, LISTEN_MAX_S))} s`);
+          if (v.currentTime >= LISTEN_MAX_S) end();
+        };
+        src.connect(sp); sp.connect(ctx.destination); alive(); v.src = url; if (ctx.state === 'suspended') ctx.resume();
+        v.play().catch(end);
+      } catch (e) { end(e); }
+    });
+  }
+  // Makes a goal voice's range the pitch goal, or (null) puts back what was there before
+  function goalVoiceBand(b) {
+    const all = Object.assign({}, Data.setting('pitchRange') || {}), was = Object.assign({}, Data.setting('pitchRangeBefore') || {}), g = state.goal;
+    if (b) { was[g] = customBand(); all[g] = [Math.max(PITCH_RANGE[0], b[0]), Math.min(PITCH_RANGE[1], b[1])]; Data.setting('pitchRangeBefore', was); }
+    else if (was[g]) all[g] = was[g]; else delete all[g];
+    Data.setting('pitchRange', all); renderPitchTarget();
+  }
   // Settings: your own target pitch range, kept per goal; empty means the goal's typical band
   function paintPitchRange() {
     const lo = $('pr-lo'), hi = $('pr-hi'); if (!lo || !Data.d) return;
     const [d0, d1] = D.PITCH_BANDS[state.goal], [b0, b1] = pitchBand(), own = customBand();
     const goalName = state.goal === 'fem' ? 'feminine' : 'masculine';
-    $('pr-note').textContent = `The pitch band on the pitch track, in the session summary and in reading reports. The typical ${goalName} speaking range is ${d0}-${d1} Hz. ${own ? 'You are using your own range for this goal.' : 'Set your own if your voice or your aim differs.'}`;
+    $('pr-note').textContent = `The pitch band on the pitch track, in the session summary and in reading reports. The default for a ${goalName} goal is ${d0}-${d1} Hz. ${own ? 'You are using your own range for this goal.' : 'Set your own if your voice or your aim differs.'}`;
     if (document.activeElement !== lo) lo.value = b0;
     if (document.activeElement !== hi) hi.value = b1;
     $('pr-reset').disabled = !own;
@@ -7362,7 +7649,7 @@
     const all = Object.assign({}, Data.setting('pitchRange') || {});
     delete all[state.goal];
     Data.setting('pitchRange', all);
-    const msg = $('pr-msg'); msg.textContent = 'Back to the typical range for this goal.'; msg.classList.remove('err');
+    const msg = $('pr-msg'); msg.textContent = 'Back to the default range for this goal.'; msg.classList.remove('err');
     $('pr-lo').blur(); $('pr-hi').blur();
     renderPitchTarget();
   }
@@ -7552,43 +7839,99 @@
     all() { return [...this.user, ...BUILTIN_TEXTS]; },
   };
 
+  // Follow my voice (follow.js). With the speech model in this browser (the one behind Your recordings), the last few seconds
+  // are turned into words about once a second and found in the passage, and the highlight moves on from there at your own
+  // pace. Without it, the highlight goes by the rough shape of the sounds. Either way the sound stays on this device.
+  const LOOK_S = 4, LOOK_GAP_MS = 350;
+  const Follow = {
+    rough: null, pace: null, norm: [], model: 'off', mb: 0, busy: false, next: 0, heardAt: 0, run: 0,
+    set(words) { this.norm = words.map(D.normWord); this.rough = new window.VTFollow.VoiceFollower(words); this.pace = new window.VTFollow.PaceFollower(words); this.sure = false; this.run++; },
+    to(i) { if (!this.rough) return; this.rough.reset(i); this.pace.reset(i); this.sure = false; this.from = performance.now(); this.run++; },
+    push(fr, now) {
+      const a = this.rough.push(fr, now), b = this.pace.push(fr, now);
+      if (fr.kind === 'voiced') this.heardAt = now;
+      if (this.model === 'ready' && !this.busy && now >= this.next && now - this.heardAt < 1200) this.look(now);
+      return this.sure ? b : a;
+    },
+    async look(now) {
+      if (!(Tap.n > 0) || state.running !== 'mic') return;
+      const fs = Tap.ring.fs, run = this.run, z = Tap.ring.total, x = Tap.ring.slice(z - Math.min(LOOK_S, (now - this.from) / 1000 + 0.3) * fs, z);
+      if (x.length < fs) return;
+      this.busy = true;
+      try {
+        const t0 = now - x.length / fs * 1000, heard = await window.VTAsr.transcribe(D.resample(x, fs, 16000), () => {}, () => {});
+        const hit = run === this.run && window.VTFollow.locate(this.norm, heard.map(w => ({ text: w.text, a: t0 + w.a * 1000 })), this.sure ? this.pace.idx : this.rough.idx);
+        if (hit) { this.pace.anchor(hit.i, hit.a); this.sure = true; }
+      } catch (e) { this.model = 'off'; this.paint(); }
+      // at most about half of one processor core, whatever the device
+      const end = performance.now(); this.busy = false; this.next = end + Math.max(LOOK_GAP_MS, end - now);
+    },
+    // is the model here? (asked when the reader opens)
+    async check() {
+      if (this.model === 'ready' || this.model === 'load') return;
+      const st = await window.VTAsr.state(); this.mb = st.mb;
+      if (st.state === 'ready') return this.load();
+      this.model = st.state === 'get' ? 'get' : 'off'; this.paint();
+    },
+    async load() {
+      this.model = 'load'; this.share = this.mb ? 0 : null; this.paint();
+      try {
+        await window.VTAsr.warm((p) => { this.share = p; this.paint(); });
+        this.model = window.VTAsr.inWorker() ? 'ready' : 'off';
+      } catch (e) { this.model = 'get'; this.failed = true; }
+      this.paint();
+    },
+    paint() {
+      const box = $('reader-match'); if (!box) return;
+      const on = Reader.mode === 'voice' && !Spot.cur && (this.model === 'get' || this.model === 'load');
+      box.hidden = !on; if (!on) return;
+      if (this.model === 'load') { box.textContent = this.share == null ? 'Getting word matching ready…' : `Downloading word matching: ${Math.round(100 * this.share)}%. You can read meanwhile.`; return; }
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'btn sm'; b.textContent = `Get word matching (${this.mb} MB, once)`;
+      b.onclick = () => { this.failed = false; this.load(); };
+      box.replaceChildren(b, ' ', this.failed ? "The download didn't finish. It picks up where it stopped." : 'Without it the highlight guesses from the sound and can drift. Your voice stays on this device either way.');
+    },
+  };
+
   const Reader = {
-    open: false, mode: 'voice', words: [], cum: [], idx: 0, tracker: new D.NucleusTracker(),
-    paceT: 0, paceLast: 0, base: 0, size: 2, current: null, wasPause: false,
+    open: false, mode: 'voice', words: [], idx: 0, tracker: new D.NucleusTracker(),
+    paceT: 0, paceLast: 0, size: 2, current: null, backs: 0,
     frame(fr) {
-      if (!this.open || this.mode !== 'voice' || !this.words.length) return;
+      if (!this.open || !this.words.length || Prep.on || (this.mode === 'tap' && !Spot.cur)) return;
       const now = performance.now();
-      const hit = this.tracker.push(fr, now);
-      if (hit) {
-        // a new syllable: move to the word that owns it, never more than one word per syllable
-        const n = this.base + this.tracker.count;
-        let i = this.idx;
-        while (i + 1 < this.words.length && this.cum[i + 1] < n && i < this.idx + 1) i++;
-        if (i !== this.idx) this.go(i, true);
+      this.tracker.push(fr, now);
+      if (this.mode === 'voice' || Spot.cur) {
+        const i = Follow.push(fr, now);
+        this.backs = i === this.idx - 1 ? this.backs + 1 : 0; // one word back is usually a wobble, so it waits a moment
+        if (i !== this.idx && (i !== this.idx - 1 || this.backs > 24)) this.go(i, true);
       }
-      // a pause: snap to the start of the next sentence or clause if we are close to it
-      // (only after some speech since the last snap, so silence before you start never moves it)
-      const pause = this.tracker.silentMs > 450;
-      if (pause && !this.wasPause && this.tracker.heard > 0) this.resync();
-      this.wasPause = pause;
-      // a focus spot scores itself once the last word is reached and the voice stops
-      if (Run.on && Spot.cur && this.idx >= this.words.length - 1 && this.tracker.silentMs > 900 && Run.frames.some(f => f.f0 > 0)) finishSpot();
+      this.spotEnd();
     },
-    resync() {
-      const w = this.words;
-      for (let d = 0; d <= 3; d++) {
-        for (const j of [this.idx + d, this.idx - d]) {
-          if (j >= 0 && j < w.length - 1 && /[.!?;:,]$/.test(w[j].text) && j >= this.idx - 2) {
-            this.go(j + 1, false); return;
-          }
-        }
-      }
+    // a stretch you practise scores itself when you stop: after a short pause for a word or two, or once its last word is
+    // reached, or after a longer stop once most of it has been said (the highlight is a guess, so it never keeps you waiting)
+    spotEnd() {
+      if (!Run.on || !Spot.cur) return;
+      const quiet = this.tracker.silentMs, n = this.words.length; if (quiet < 600) return;
+      const voiced = Run.frames.reduce((m, f) => m + (f.f0 > 0 ? 1 : 0), 0), syl = this.words.reduce((m, w) => m + D.countSyllables(w.text), 0);
+      if (voiced < 4) return;
+      if (n <= 2 ? voiced >= 3 * syl : (this.idx >= n - 1 && quiet > 900 && voiced > 3 * syl) || (quiet > 1600 && voiced > 4 * syl)) return finishSpot();
+      if (quiet > 2500) { Run.frames = []; this.restart(); } // a cough, or a false start
     },
+    // Tap to advance: on to the next word, and one more tap after the last word ends the reading
+    tap() {
+      if (Spot.cur) return spotNow();
+      if (this.idx < this.words.length - 1) { this.lastAt = performance.now(); return this.go(this.idx + 1, false); }
+      if (!Run.on || this.ending || this.synth || this.tts || performance.now() - (this.lastAt || 0) < 250) return; // a double tap is one tap
+      if (!Run.frames.some(f => f.f0 > 0)) return;
+      const run = Run.start; // the last word's sound is still on its way through the analyser
+      this.ending = setTimeout(() => { this.ending = 0; if (Run.on && Run.start === run) finishReading(); }, 350);
+    },
+    // a word itself: the one you're on or the next one moves on, any other jumps there
+    tapWord(i) { if (this.mode === 'tap' && (i === this.idx || i === this.idx + 1)) this.tap(); else this.go(i, false); },
     go(i, fromVoice) {
       i = clamp(i, 0, this.words.length - 1);
       this.idx = i;
       if (Run.on) Run.maxIdx = Math.max(Run.maxIdx, i);
-      if (!fromVoice) { this.base = this.cum[i] - this.tracker.count; this.tracker.mark(); }
+      if (!fromVoice) Follow.to(i);
       this.paint();
     },
     paint() {
@@ -7610,7 +7953,7 @@
       }
       const who = this.synth && this.synth.who || 'demo voice';
       $('rh-hint').textContent = this.synth ? (!this.synth.src ? `Getting the ${RefRead.whoFor(this.current)} ready…` : state.running === 'mic' ? `The ${who} is reading. The microphone hears it from the speakers, so the meters show it; it does not count toward your progress.` : `The ${who} is reading, and the meters are measuring it live. It does not count toward your progress. Reference under Readings shows its pitch and resonance word by word.`)
-        : this.tts ? (state.running === 'mic' ? 'The speech voice is reading. The microphone picks it up, so the meters show it (use speakers, not headphones); it does not count toward your progress.' : 'The speech voice is reading. Start the microphone too if you want the meters to follow it through your speakers.') : this.idx >= els.length - 1 ? 'Last word. Back to start to read it again.' : this.mode === 'tap' ? 'Space or tap the text to move on. Backspace goes back.' : this.mode === 'pace' ? 'The highlight moves at a steady pace. Click any word to jump there.' : state.running === 'mic' ? 'Read aloud. The highlight follows your syllables; click a word if it drifts.' : 'Start the microphone and read aloud.';
+        : this.tts ? (state.running === 'mic' ? 'The speech voice is reading. The microphone picks it up, so the meters show it (use speakers, not headphones); it does not count toward your progress.' : 'The speech voice is reading. Start the microphone too if you want the meters to follow it through your speakers.') : this.idx >= els.length - 1 ? (Run.on && this.mode === 'tap' ? 'Last word. Say it, then tap once more to finish.' : Run.on ? 'Last word. Press Finish when you have read it.' : 'Last word. Back to start to read it again.') : this.mode === 'tap' ? 'Tap the text or press Space as you say each word. Backspace goes back.' : this.mode === 'pace' ? 'The highlight moves at a steady pace. Click any word to jump there.' : state.running === 'mic' ? 'Read aloud. The highlight follows your voice; click a word if it drifts.' : 'Start the microphone and read aloud.';
     },
     // the single focus line: words left to right, the current one centred and highlighted
     paintTrack() {
@@ -7635,27 +7978,24 @@
       this.current = text;
       const box = $('reader-text'), track = $('track-inner');
       box.innerHTML = ''; track.innerHTML = '';
-      this.words = []; this.cum = [];
-      let syl = 0;
+      this.words = [];
       for (const para of text.body.split(/\n\s*\n/)) {
         const p = document.createElement('p');
         for (const tok of para.trim().split(/\s+/).filter(Boolean)) {
           const span = document.createElement('span');
           span.className = 'w'; span.textContent = tok;
           const i = this.words.length;
-          span.addEventListener('click', (e) => { e.stopPropagation(); this.go(i, false); });
+          span.addEventListener('click', (e) => { e.stopPropagation(); this.tapWord(i); });
           p.append(span, ' ');
           const tw = document.createElement('span');
           tw.className = 'tw'; tw.textContent = tok;
-          tw.addEventListener('click', () => this.go(i, false));
+          tw.addEventListener('click', (e) => { e.stopPropagation(); if (this.mode === 'tap') this.tap(); else this.go(i, false); }); // the line slides under your finger, so there a tap is always "next"
           track.append(tw, ' ');
-          this.cum.push(syl);
-          syl += D.countSyllables(tok);
           this.words.push({ text: tok, el: span, tw });
         }
         box.appendChild(p);
       }
-      this.cum.push(syl);
+      Follow.set(this.words.map(w => w.text));
       this.restart();
     },
     // read the passage aloud with the browser's own speech voice, one sentence per utterance
@@ -7801,7 +8141,7 @@
       try { window.speechSynthesis.cancel(); } catch (e) {}
       this.setListenButton(false);
       if (finished) this.go(this.words.length - 1, false);
-      this.tracker.reset(); this.base = this.cum[this.idx] || 0;
+      this.tracker.reset(); Follow.to(this.idx);
       this.paint();
     },
     setListenButton(on) {
@@ -7810,11 +8150,11 @@
       b.textContent = on ? 'Stop reading' : 'Hear it read';
       b.setAttribute('aria-pressed', String(on));
     },
-    restart() { this.stopListen(); this.tracker.reset(); this.base = 0; this.idx = 0; this.paceLast = performance.now(); this.paceT = 0; $('reader-stage').scrollTop = 0; this.paint(); },
+    restart() { this.stopListen(); this.tracker.reset(); this.idx = 0; Follow.to(0); this.paceLast = performance.now(); this.paceT = 0; $('reader-stage').scrollTop = 0; this.paint(); },
     tick() {
       if (!this.open) return;
       requestAnimationFrame(() => this.tick());
-      if (this.mode !== 'pace' || !this.words.length) { this.paceLast = performance.now(); return; }
+      if (this.mode !== 'pace' || Spot.cur || !this.words.length || Prep.on) { this.paceLast = performance.now(); return; }
       const now = performance.now(), dt = now - this.paceLast; this.paceLast = now;
       this.paceT += dt;
       const w = this.words[this.idx];
@@ -7827,7 +8167,7 @@
       this.mode = m;
       for (const k of ['voice', 'pace', 'tap']) $('rmode-' + k).setAttribute('aria-checked', String(k === m));
       $('reader-wpm-wrap').hidden = m !== 'pace';
-      this.tracker.reset(); this.base = this.cum[this.idx] || 0; this.paceT = 0;
+      this.tracker.reset(); Follow.to(this.idx); this.paceT = 0; Follow.paint();
       try { localStorage.setItem('voicetrainer.readmode', m); } catch (e) {}
       this.paint();
     },
@@ -7916,7 +8256,7 @@
     collapse(on) { this.collapsed = on; this.layout(); if (on) $('reader-tab').focus(); else { requestAnimationFrame(() => this.paintTrack()); $('reader-collapse').focus(); } },
     show() {
       if (this.open) { if (this.collapsed) this.collapse(false); return; }
-      this.open = true; this.collapsed = false;
+      this.open = true; this.collapsed = false; Follow.check();
       if (sheetUi()) this.full = false; // on a phone it opens as the compact panel; Full screen is one tap away
       this.layout();
       let id = BUILTIN_TEXTS[0].id;
@@ -7930,7 +8270,7 @@
       $('reader-stage').focus({ preventScroll: true });
     },
     hide() {
-      endSpots();
+      endSpots(); Prep.close();
       this.stopListen();
       this.open = false;
       this.layout();
@@ -7945,6 +8285,7 @@
       window.addEventListener('resize', () => { if (this.open) this.paintTrack(); });
       $('reader-close').addEventListener('click', () => { cancelRun(); this.hide(); });
       $('reader-finish').addEventListener('click', () => finishReading());
+      $('reader-prep-btn').addEventListener('click', () => { if (Prep.on) $('prep-ready').click(); else { Prep.open(); $('reader-prep').focus({ preventScroll: true }); } });
       try { this.full = localStorage.getItem('voicetrainer.readerfull') === '1'; } catch (e) {}
       $('reader-full').addEventListener('click', () => this.setFull(!this.full));
       $('reader-collapse').addEventListener('click', () => this.collapse(true));
@@ -7960,12 +8301,13 @@
       }
       $('reader-restart').addEventListener('click', () => this.restart());
       $('reader-pick').addEventListener('change', (e) => { endSpots(); this.pick(e.target.value); if (Run.on) { if (this.current && this.current.id === e.target.value) beginRun(); else cancelRun(); } });
-      for (const k of ['voice', 'pace', 'tap']) $('rmode-' + k).addEventListener('click', () => this.setMode(k));
+      for (const k of ['voice', 'pace', 'tap']) $('rmode-' + k).addEventListener('click', () => { this.setMode(k); $('reader-stage').focus({ preventScroll: true }); });
       $('reader-wpm').addEventListener('input', (e) => { $('reader-wpm-out').textContent = e.target.value; });
       const size = (d) => { this.size = clamp(this.size + d, 1.2, 3.6); $('reader-text').style.setProperty('--rsize', this.size + 'rem'); };
       $('reader-smaller').addEventListener('click', () => size(-0.25));
       $('reader-bigger').addEventListener('click', () => size(0.25));
-      $('reader-text').addEventListener('click', () => { if (this.mode === 'tap') this.go(this.idx + 1, false); });
+      $('reader-text').addEventListener('click', () => { if (this.mode === 'tap') this.tap(); });
+      $('reader-track').addEventListener('click', () => { if (this.mode === 'tap') this.tap(); });
       $('reader-form').addEventListener('submit', (e) => { e.preventDefault(); this.saveForm(); });
       $('rf-cancel').addEventListener('click', () => {
         this.editing = null;
@@ -7989,7 +8331,7 @@
         if (!this.full && !inPane) return;
         if (e.key === 'Escape') { if (!$('reader-form').hidden) $('rf-cancel').click(); else if (this.full) this.setFull(false); else this.collapse(true); return; }
         if (e.target.closest('input, textarea, select, button')) return;
-        if (e.key === ' ' || e.key === 'ArrowRight') { e.preventDefault(); this.go(this.idx + 1, false); }
+        if (e.key === ' ' || e.key === 'ArrowRight') { e.preventDefault(); if (this.mode === 'tap' || Spot.cur) { if (!e.repeat) this.tap(); } else this.go(this.idx + 1, false); }
         else if (e.key === 'Backspace' || e.key === 'ArrowLeft') { e.preventDefault(); this.go(this.idx - 1, false); }
       });
       this.setMode(m === 'pace' || m === 'tap' ? m : 'voice');
@@ -8050,6 +8392,23 @@
     window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { clearSpec(); SpecPreview.draw(); drawVowelChart(); drawPitch(); drawHistory(); renderTractLive(); paintDots(); Sing.draw(); if (state.coach) renderCoach(); tvyDraw(TvY.drill); tvyDraw(TvY.spot); }, 120); });
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { drawVowelChart(); drawPitch(); clearSpec(); });
     Reader.init();
+    window.VTClipPlay.hush = () => Player.pause();
+    window.VTPassageUI.Kept.init($('rd-kept'), (blob, q) => saveFile(blob, `${q.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40).replace(/^-|-$/g, '') || 'clip'}.wav`));
+    window.VTGoalUI.init($('rd-goals'), {
+      about: infoHtml('About goal voices', GOAL_HOW), decode: decodeGoalClip, wav: (x, fs) => wavBlob([D.resample(x, fs, GOAL_KEEP_HZ)], GOAL_KEEP_HZ),
+      chosen: () => Data.setting('goalVoice') || null, choose: (id) => Data.setting('goalVoice', id),
+      changed: () => { const b = $('rd-result'); if (!b.hidden && b.rec && !b.rec.ref) showReadingResult(b.rec, null, { keep: true }); },
+      band: pitchBand, setBand: goalVoiceBand,
+    });
+    window.VTRecordingUI.init($('rd-recs'), {
+      about: infoHtml('About your recordings', RECS_HOW), decode: decodeGoalClip, resample: D.resample, wav: (x, fs) => wavBlob([D.resample(x, fs, GOAL_KEEP_HZ)], GOAL_KEEP_HZ), measure: measureRecording,
+      goals: () => ({ goal: state.goal, pitch: pitchBand(), res: target(), breath: breathBand() }),
+      coach: (host, rec, byLine) => window.VTCoachUI.mount(host, Object.assign(Object.defineProperties({}, Object.getOwnPropertyDescriptors(coachContext(rec, [], []))), { byLine })),
+      player: async (v) => ((await Player.load(v.id, v.blob)) ? passagePlayer(v.rec, v.tl) : null),
+      keep: (v, a, b, quote, stats) => keepClip(v.rec, a, b, quote, stats, v.tl),
+      forget: (id) => window.VTCoachUI.forget(id),
+      opened: () => { $('rd-result').hidden = true; }, // one coach and one recording at a time
+    });
     Sing.init();
     Texts.sync();
     renderReadings(); renderPracticeHistory(); renderDrillGrid();
