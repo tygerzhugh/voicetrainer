@@ -46,4 +46,9 @@ for (const z of [P(180, 60), P(222, 65), P(205, 50), P(226, 70), P(160, 60), P(2
 same([k.best.map((z) => z.p.f0), k.weak.map((z) => z.p.f0), grabs], [[226, 222], [160, 180], 5], 'best and weak picks, sound only taken when needed');
 check(S.bestScore(P(180, 60)) !== null && S.bestScore(P(180, 90)) < S.bestScore(P(201, 30)), 'a low night still gets a best clip, but the band wins');
 check(S.weakScore(P(222, 60), 'pitch') === null && S.weakKind(P(222, 40), 'pitch') === 'dark', 'a good phrase is never a place to improve');
+const only = (...ps) => { const z = new S.Picks('both'); ps.forEach((x, i) => z.offer({ ...x, a: i * 10, b: i * 10 + 3 }, () => ({ id: i }))); return [z, S.separate(z.best, z.weak)]; };
+let [raw, sep] = only(P(226, 49), P(224, 60, { inb: 0.2 }));
+check(raw.best[0].p.a === raw.weak[0].p.a && sep.best[0].p.a === 0 && !sep.weak.length, 'the best clip is never also the place to improve');
+[raw, sep] = only(P(180, 45), P(190, 48), P(170, 40)); const ids = [...sep.best, ...sep.weak].map((z) => z.p.a);
+check(sep.best.length === 1 && sep.weak.length === 2 && new Set(ids).size === ids.length, `a short low session shows each phrase once: ${ids}`);
 if (fails) { console.log(fails + ' failed'); process.exit(1); }

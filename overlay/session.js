@@ -112,6 +112,13 @@
     }
   }
 
+  // A phrase can make both lists (in the band but a little dark, or in a short session). Show it once: the top of the best
+  // list stays there, and any other shared phrase is a place to improve.
+  function separate(best, weak) {
+    const has = (l, c) => l.some((z) => z.p.a === c.p.a), w = weak.filter((c) => !best.length || c.p.a !== best[0].p.a);
+    return { best: best.filter((c, i) => !i || !has(w, c)), weak: w };
+  }
+
   function summary(phrases) {
     const calm = phrases.filter((p) => !p.shout), f = calm.map((p) => p.f0), col = (k) => calm.map((p) => p[k]).filter((v) => v != null);
     return { phrases: f.length, talk: phrases.reduce((s, p) => s + (p.b - p.a), 0), usual: median(f), low: f.length ? Math.min(...f) : 0, high: f.length ? Math.max(...f) : 0,
@@ -133,6 +140,6 @@
     gap(t) { this.in = { f0: [], res: [], breath: [], db: [] }; if (!this.pts.length || this.pts[this.pts.length - 1].f0 !== undefined) this.pts.push({ t }); }
   }
 
-  const api = { BAND, RES_ZONE, PACES, Trace, median, Phrases, place, Session, Picks, bestScore, weakScore, weakKind, summary };
+  const api = { BAND, RES_ZONE, PACES, Trace, median, Phrases, place, Session, Picks, bestScore, weakScore, weakKind, separate, summary };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.VSSES = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
