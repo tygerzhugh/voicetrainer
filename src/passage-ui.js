@@ -10,7 +10,7 @@
   const pct = (v) => (v * 100).toFixed(1) + '%';
 
   // x: { rec, goals (for P.lanes), ref (a goal voice's { pitch, res, breath, hiss }, drawn as a line, or null), spots: [{ a, b }] to work on, about (html for the info badge), ask(a, b, quote), keep(a, b, quote, stats) -> Promise<text to show> }
-  // bare: only the graphs and the bar, for one line of a recording.
+  // keep is optional. bare: only the graphs and the bar, for one line of a recording.
   // Returns { audio(ctl), pick(a, b) }: audio is called once the recording can be played, ctl: { play(a, b, { word(i), end() }), stop() };
   // pick chooses words a to b and plays them.
   function mount(host, x) {
@@ -115,7 +115,7 @@
       if (ctl) {
         btns.append(button('btn sm primary', playing ? '■ Stop' : '▶ Play', () => { if (playing) { stop(); paint(); } else play(); }));
         const lp = button('btn sm', `${looping ? '✓ ' : ''}Loop`, () => { looping = !looping; paint(); }); lp.setAttribute('aria-pressed', String(looping)); btns.append(lp);
-        const kp = button('btn sm', 'Keep clip', async () => { kp.disabled = true; note = await x.keep(sel.a, sel.b, q, st); paint(); }); btns.append(kp);
+        if (x.keep) { const kp = button('btn sm', 'Keep clip', async () => { kp.disabled = true; note = await x.keep(sel.a, sel.b, q, st); paint(); }); btns.append(kp); }
       }
       btns.append(button('btn sm', 'Ask coach', () => { stop(); paint(); x.ask(sel.a, sel.b, q); }));
       bar.append(top, btns);

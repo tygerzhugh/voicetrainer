@@ -126,6 +126,16 @@
       res: col('res').length >= 3 ? median(col('res')) : null, breath: col('breath').length >= 3 ? median(col('breath')) : null, shouts: phrases.length - calm.length };
   }
 
+  // Why a session had no nudges, in a sentence, for the report
+  function whyQuiet(r) {
+    if (r.focus === 'off') return 'Nudges were switched off.';
+    const calm = r.phrases.filter((p) => !p.shout), s = calm.reduce((a, p) => a + p.voiced, 0);
+    if (s < PACES.often.needS) return 'There was too little speech to judge: nudges need at least 4 seconds of your voice within two minutes.';
+    const f = calm.map((p) => p.f0), q = calm.map((p) => p.res).filter((v) => v != null), m = median(f), low = f.filter((v) => v < BAND[0] - NUDGE.pitchSlack || v > BAND[1] + NUDGE.pitchSlack).length, dark = q.filter((v) => v < NUDGE.res).length;
+    if ((r.focus !== 'resonance' && low > f.length / 2) || (r.focus !== 'pitch' && dark > q.length / 2)) return 'You did drift, but never for enough speech in a row, close enough together, to set one off.';
+    return `Your voice stayed close to your goal: usually ${Math.round(m)} Hz${q.length ? `, resonance ${Math.round(median(q))}` : ''}.`;
+  }
+
   // ---------- the live graph ----------
   // Smooths readings into one point per tick: { t, f0, res, breath, db }, null where there was nothing to read.
   class Trace {
@@ -140,6 +150,6 @@
     gap(t) { this.in = { f0: [], res: [], breath: [], db: [] }; if (!this.pts.length || this.pts[this.pts.length - 1].f0 !== undefined) this.pts.push({ t }); }
   }
 
-  const api = { BAND, RES_ZONE, PACES, Trace, median, Phrases, place, Session, Picks, bestScore, weakScore, weakKind, separate, summary };
+  const api = { BAND, RES_ZONE, PACES, Trace, median, Phrases, place, Session, Picks, bestScore, weakScore, weakKind, separate, summary, whyQuiet };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.VSSES = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

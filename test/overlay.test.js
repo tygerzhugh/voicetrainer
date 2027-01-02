@@ -51,4 +51,6 @@ let [raw, sep] = only(P(226, 49), P(205, 60, { inb: 0 }));
 check(raw.best[0].p.a === raw.weak[0].p.a && sep.best[0].p.a === 0 && !sep.weak.length, 'the best clip is never also the place to improve');
 [raw, sep] = only(P(180, 45), P(190, 48), P(170, 40)); const ids = [...sep.best, ...sep.weak].map((z) => z.p.a);
 check(sep.best.length === 1 && sep.weak.length === 2 && new Set(ids).size === ids.length, `a short low session shows each phrase once: ${ids}`);
+const why = (focus, n, o) => S.whyQuiet({ focus, phrases: Array.from({ length: n }, () => P(o[0], o[1])) });
+check(/switched off/.test(why('off', 9, [170, 40])) && /too little/.test(why('both', 1, [170, 40])) && /did drift/.test(why('both', 5, [170, 60])) && /stayed close/.test(why('pitch', 5, [220, 40])), 'a session without nudges says why');
 if (fails) { console.log(fails + ' failed'); process.exit(1); }

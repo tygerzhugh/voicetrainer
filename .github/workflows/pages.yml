@@ -71,6 +71,7 @@ jobs:
       - run: node test/h1.test.js
       - run: node test/mine.test.js
       - run: node test/overlay.test.js
+      - run: node test/clipcoach.test.js
       - run: node build.js
       - run: mkdir -p site && cp dist/VoiceTrainer.html site/index.html && cp dist/version.json site/ && cp pwa/* site/ && cp -r refclips site/
       - uses: actions/configure-pages@v5

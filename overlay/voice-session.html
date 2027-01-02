@@ -40,6 +40,14 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:8px}legend{padding:0 0 6px
 .nums{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:12px}.nums b{display:block;font:500 clamp(19px,3.4vw,27px)/1.2 var(--display)}
 #chart{width:100%;height:200px;display:block;margin-top:14px}#chart text{fill:#cfc6d9;font:13px "Instrument Sans",sans-serif}
 #talk p{white-space:pre-wrap;max-width:68ch}
+#cmp{--good:#4fd0ba;--warn:#ffb066;--surface:#231e2b;--accent-soft:#3a3560;--r:12px}#cmp h3{margin:10px 0 0;font:500 16px/1.2 var(--display)}#cmp h4{margin:0;font-size:15px}#cmp p{margin:0}
+.cx-plot{width:100%;height:210px;display:block;border-radius:10px}.cx-key{gap:6px 16px}.cx-key i{display:inline-block;width:22px;margin-right:7px;vertical-align:middle}.cx-key .zone{height:12px;background:#143c37}
+.cx-table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums}.cx-table th,.cx-table td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right;font-weight:600}.cx-table th:first-child{text-align:left;font-weight:500}.cx-table tr:first-child th{font-size:14px;color:var(--muted)}
+.cx-prac,.cx-words,.cx-talk,.cx-clipwords,.cx-foot{display:grid;gap:10px}.cx-tries{margin:0;padding:0;list-style:none;display:grid;gap:8px}.cx-tries li{display:flex;justify-content:space-between;align-items:center;gap:12px;background:var(--bg);border-radius:12px;padding:10px 12px}.cx-tries b,.cx-tries span{display:block}.cx-tries .up{color:var(--good)}#cmp button.stop{background:var(--off);border-color:var(--off);color:#2a1500}
+.cx-log{display:grid;gap:8px}.cx-msg{white-space:pre-wrap;max-width:60ch;padding:10px 14px;border-radius:14px;background:var(--bg)}.cx-msg.me{justify-self:end;background:#3a3560}.cx-form{display:flex;gap:8px}.cx-form input{flex:1}
+#cmp .pg{border:0;padding:0}#cmp .pg button{border-radius:22px;min-height:38px}#cmp .pg .pg-w{min-height:0;border-radius:6px}#cmp .pg .primary{background:var(--accent);border-color:var(--accent);color:var(--on)}#cmp .small{font-size:14px}#cmp .muted{color:var(--muted)}
+/*PGCSS*/
+#cmp .pg-tag{font-size:12px}#cmp .pg-bar:not(.active){display:none}
 @media(max-width:620px){.clips{grid-template-columns:1fr}.nums{grid-template-columns:1fr 1fr}}
 </style></head><body>
 
@@ -49,7 +57,7 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:8px}legend{padding:0 0 6px
  <div class="step" id="s-app" hidden><h2>Float it over other windows</h2><p id="app-say"></p><button id="install" hidden></button></div>
  <div class="step" id="s-mic"><h2>Microphone</h2><button id="mic">Turn on the microphone</button><p class="sm" id="mic-say" role="status"></p></div>
  <div class="step" id="s-top" hidden><h2>Stay on top</h2><div class="row"><button id="top">Keep it on top</button><button id="normal" hidden>Use a normal window</button></div><p class="sm" id="top-say" role="status">The window reloads once. Then drag it by its heading.</p></div>
- <div class="step"><fieldset><legend>Nudge me about</legend><div class="row" id="o-focus"></div></fieldset><fieldset><legend>Wording</legend><div class="row" id="o-words"></div></fieldset><fieldset><legend>How often</legend><div class="row" id="o-pace"></div><p class="sm" id="pace-say"></p></fieldset><div class="row"><button id="demo">Show me one</button></div><p id="demo-say" class="nudge" role="status" hidden></p></div>
+ <div class="step"><fieldset><legend>Nudge me about</legend><div class="row" id="o-focus"></div></fieldset><fieldset><legend>Wording</legend><div class="row" id="o-words"></div></fieldset><fieldset><legend>How often</legend><div class="row" id="o-pace"></div><p class="sm" id="pace-say"></p></fieldset><fieldset><legend>Sound</legend><div class="row" id="o-cue"></div><p class="sm">A soft two-note sound in your headphones with each nudge, so you don't need to look at the card. It rises for "lift", falls for "come down", and is two high notes for resonance.</p></fieldset><div class="row"><button id="demo">Try a nudge</button></div><p id="demo-say" class="nudge" role="status" hidden></p></div>
  <button class="pri" id="go">Start the session</button>
  <div id="past-box" hidden><h2 style="margin-bottom:8px">Past sessions</h2><div id="past"></div></div>
 </section>
@@ -60,7 +68,7 @@ fieldset{border:0;margin:0;padding:0;display:grid;gap:8px}legend{padding:0 0 6px
 
 <section class="view" id="report" hidden></section>
 
-<script>/*DSP*/</script><script>/*SESSION*/</script>
+<script>/*DSP*/</script><script>/*SESSION*/</script><script>/*SRC coach*/</script><script>/*SRC clipstore*/</script><script>/*SRC passage*/</script><script>/*SRC passage-ui*/</script><script>/*SRC asr*/</script><script>/*CLIPCOACH*/</script><script>/*CLIPUI*/</script><script type="application/json" id="pron">/*PRON*/</script>
 <script>
 {
 const $=i=>document.getElementById(i),D=globalThis.VTDSP,S=globalThis.VSSES;
@@ -69,7 +77,8 @@ const code=e=>String(e&&e.message||e).split(':')[0],CLIP_HZ=24000,SAVE_MS=10000;
 const WORDS={Plain:{low:'Lift your pitch a little',high:'Let your pitch come down',dark:'Try a brighter resonance'},Playful:{low:'Psst. Up a floor!',high:'Easy, you’re on the roof',dark:'Small dog, not big dog'}};
 const TIP={low:'Try starting the line on a small “mmm”, then speak from that height.',high:'Let your shoulders drop and start the line a little lower.',dark:'Try the line again with a slight smile and your tongue a bit further forward.'};
 const FOCUS=[['both','Pitch and resonance'],['pitch','Pitch'],['resonance','Resonance'],['off','Nothing']];
-let o={focus:FOCUS.some(f=>f[0]===mem.get('focus'))?mem.get('focus'):'both',pace:S.PACES[mem.get('pace')]?mem.get('pace'):'often',words:WORDS[mem.get('words')]?mem.get('words'):'Plain'};
+let o={cue:mem.get('cue')!=='off',focus:FOCUS.some(f=>f[0]===mem.get('focus'))?mem.get('focus'):'both',pace:S.PACES[mem.get('pace')]?mem.get('pace'):'often',words:WORDS[mem.get('words')]?mem.get('words'):'Plain'};
+const PRON=D.pronIndex(JSON.parse($('pron').textContent));
 let desk=null,onTop=false,stream=null,run=null,rec=null,sample=null;
 const show=v=>{for(const i of['setup','live','report'])$(i).hidden=i!==v};
 const mark=(id,text,bad)=>{const s=$(id);s.querySelector('h2').dataset.s=text;s.classList.toggle('bad',!!bad)};
@@ -84,7 +93,7 @@ const tx=async(mode,f)=>{const d=await db();return new Promise((ok,no)=>{const t
 let storeOk=true;
 /* A clip's sound is written once, in a record of its own (id "c:<session>:<clip>"), so the regular save stays small. */
 const kept=new Map(),clipKey=(r,c)=>`c:${r.id}:${c.clip.id}`;
-const put=async r=>{lone.set(r.id,r);const have=kept.get(r.id)||new Set(),want=new Map([...r.best,...r.weak].map(c=>[clipKey(r,c),c.clip.pcm])),slim=l=>l.map(c=>({...c,clip:{id:c.clip.id,keep:c.clip.keep}}));
+const put=async r=>{lone.set(r.id,r);const have=kept.get(r.id)||new Set(),want=new Map([...r.best,...r.weak].map(c=>[clipKey(r,c),c.clip.pcm])),slim=l=>l.map(c=>({...c,clip:{id:c.clip.id,keep:c.clip.keep,words:c.clip.words}}));
  try{await tx('readwrite',s=>{for(const[k,pcm]of want)if(!have.has(k))s.put({id:k,pcm});for(const k of have)if(!want.has(k))s.delete(k);return s.put({...r,best:slim(r.best),weak:slim(r.weak)})});kept.set(r.id,new Set(want.keys()));storeOk=true}catch(e){storeOk=false}};
 const all=async()=>{let a=[];try{a=await tx('readonly',s=>s.getAll())}catch(e){}const snd=new Map(a.filter(x=>x.pcm).map(x=>[x.id,x.pcm])),m=new Map();
  for(const r of a)if(!r.pcm){const fill=l=>l.filter(c=>snd.has(clipKey(r,c))).map(c=>({...c,clip:{...c.clip,pcm:snd.get(clipKey(r,c))}}));m.set(r.id,{...r,best:fill(r.best),weak:fill(r.weak)});if(!kept.has(r.id))kept.set(r.id,new Set([...snd.keys()].filter(k=>k.startsWith(`c:${r.id}:`))))}
@@ -98,7 +107,7 @@ async function mic(){if(alive())return true;
  catch(e){mark('s-mic','Off',1);$('mic').hidden=false;$('mic-say').textContent=e.name==='NotFoundError'?'No microphone was found. Plug one in and try again.':'The microphone was not allowed. If you just pressed Allow, the page may reload. Then press the button once more.';return false}}
 
 /* the session */
-async function start(old){$('go').disabled=$('cont').disabled=true;const ok=await mic();$('go').disabled=$('cont').disabled=false;if(!ok)return;
+async function start(old){hush();VCUI.close();$('go').disabled=$('cont').disabled=true;const ok=await mic();$('go').disabled=$('cont').disabled=false;if(!ok)return;
  const ctx=new (window.AudioContext||window.webkitAudioContext)();if(ctx.state==='suspended')await ctx.resume().catch(()=>{});
  const sr=ctx.sampleRate,hop=Math.round(sr/60),an=new D.Analyzer(sr);
  rec=old||{id:Date.now(),dur:0,paused:0,phrases:[],best:[],weak:[],nudges:0,focus:o.focus,done:false};big=!onTop;rec.focus=o.focus;rec.done=false;
@@ -120,9 +129,11 @@ function block(r,x){if(run!==r)return;r.last=performance.now();const k=x.length;
   if(v&&q.formants&&(q.stable||q.steady)){const c=D.classifyVowel(q.formants,D.VOWELS,q.f0);if(c.ok&&c.cost<.12)res=D.resScore(c.alpha)}
   r.trace.push(t,{f0:v?q.f0:0,res,breath:v?q.breath:null,db:q.rms>0?20*Math.log10(q.rms):-90});
   const p=r.ses.push(t,{f0:v?q.f0:0,res,breath:v?q.breath:null,peak});if(p)offer(r,p);
-  const kind=r.ses.nudge(t);if(kind){rec.nudges++;r.note=WORDS[o.words][kind];r.until=performance.now()+9000}
+  const kind=r.ses.nudge(t);if(kind){rec.nudges++;(rec.nudgeLog=rec.nudgeLog||[]).push([t,kind]);if(o.cue)chime(r.ctx,kind);r.note=WORDS[o.words][kind];r.until=performance.now()+9000}
   r.next+=r.hop}
  rec.dur=r.base+r.n/r.sr;tick(r)}
+/* a soft two-note cue: rising for lift, falling for lower, two quick high notes for brighter */
+function chime(c,k){const t=c.currentTime+.02;({low:[440,587],high:[587,440],dark:[880,880]})[k].forEach((f,i)=>{const s=c.createOscillator(),g=c.createGain(),a=t+i*.17;s.frequency.value=f;g.gain.setValueAtTime(0,a);g.gain.linearRampToValueAtTime(.16,a+.02);g.gain.exponentialRampToValueAtTime(.001,a+.3);s.connect(g).connect(c.destination);s.start(a);s.stop(a+.32)})}
 function offer(r,p){r.dirty=true;r.picks.offer(p,()=>{const x=r.ring.slice((p.a-r.base-.15)*r.sr,(p.b-r.base+.3)*r.sr);return x.length<r.sr*.5?null:{id:Math.round(p.a*1000),pcm:D.toPcm16(D.resample(x,r.sr,CLIP_HZ)),keep:false}})}
 function save(){const r=run;if(r)r.saved=performance.now();return rec?put(rec):null}
 function tick(r){const now=performance.now();if(now-r.saved>SAVE_MS)save();if(now-(r.shown||0)<90)return;r.shown=now;paint(r)}
@@ -149,51 +160,58 @@ async function finish(){const r=run;if(!r)return;const p=r.ses.flush();if(p)offe
 
 /* report */
 const PLAY='<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 2l13 8-13 8Z" fill="currentColor"/></svg>',STOP='<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4h12v12H4Z" fill="currentColor"/></svg>';
-let cur=null,iB=0,iW=0,prev=null,au=new Audio(),btn=null,url=null;
-function hush(){au.pause();if(btn){btn.innerHTML=PLAY;btn.closest('.play').querySelectorAll('i').forEach(i=>i.classList.remove('on'));btn=null}if(url){URL.revokeObjectURL(url);url=null}}
-au.onended=hush;setInterval(()=>{if(btn&&au.duration){const a=btn.closest('.play').querySelectorAll('i'),k=au.currentTime/au.duration*a.length;a.forEach((e,i)=>e.classList.toggle('on',i<=k))}},80);
+let playEnd=null,cur=null,iB=0,iW=0,prev=null,au=new Audio(),btn=null,url=null;
+function hush(done){au.pause();if(btn){btn.innerHTML=PLAY;btn.closest('.play').querySelectorAll('i').forEach(i=>i.classList.remove('on'));btn=null}if(url){URL.revokeObjectURL(url);url=null}const f=playEnd;playEnd=null;if(f)f.end(!!done)}
+/* plays part of a clip for the compare section */
+function sound(pcm,p){hush();const a=Math.round((p.from||0)*CLIP_HZ),z=p.to?Math.round(p.to*CLIP_HZ):pcm.length;playEnd={...p,off:a/CLIP_HZ};url=URL.createObjectURL(wav(pcm.slice(a,z)));au.src=url;au.play().catch(()=>hush())}
+au.onended=()=>hush(true);setInterval(()=>{if(playEnd&&!au.paused)playEnd.at(playEnd.off+au.currentTime);if(btn&&au.duration){const a=btn.closest('.play').querySelectorAll('i'),k=au.currentTime/au.duration*a.length;a.forEach((e,i)=>e.classList.toggle('on',i<=k))}},80);
 function wav(pcm){const b=new ArrayBuffer(44+pcm.length*2),v=new DataView(b),w=(i,s)=>{for(let j=0;j<s.length;j++)v.setUint8(i+j,s.charCodeAt(j))};w(0,'RIFF');v.setUint32(4,36+pcm.length*2,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,CLIP_HZ,true);v.setUint32(28,CLIP_HZ*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,pcm.length*2,true);new Int16Array(b,44).set(pcm);return new Blob([b],{type:'audio/wav'})}
 const bars=pcm=>{const N=44,h=Math.floor(pcm.length/N),a=[];for(let i=0;i<N;i++){let m=0;for(let j=i*h;j<i*h+h;j++)m=Math.max(m,Math.abs(pcm[j]));a.push(m)}const t=Math.max(...a,1);return a.map(v=>`<i style="height:${Math.max(6,v/t*100).toFixed(0)}%"></i>`).join('')};
 async function report(r){hush();cur=r;Object.assign(r,S.separate(r.best,r.weak));iB=iW=0;prev=(await all()).find(x=>x.id<r.id&&x.phrases.length>5)||null;const s=S.summary(r.phrases),q=prev&&S.summary(prev.phrases),num=(b,t)=>`<div><b>${b}</b><span class="sm">${t}</span></div>`;
  const was=(k)=>q&&q[k]!=null&&s[k]!=null?` Last time: ${Math.round(q[k])}.`:'';
- $('report').innerHTML=`<div class="head"><h1>Your voice this session</h1></div><p class="sm">${long(r.dur)} long, ${long(s.talk)} of talking${r.paused>1?`, ${long(r.paused)} paused`:''}, ${r.nudges} nudge${r.nudges===1?'':'s'}.</p>
+ $('report').innerHTML=`<div class="head"><h1>Your voice this session</h1></div><p class="sm">${long(r.dur)} long, ${long(s.talk)} of talking${r.paused>1?`, ${long(r.paused)} paused`:''}, ${r.nudges} nudge${r.nudges===1?'':'s'}${(r.nudgeLog||[]).length?' (at '+r.nudgeLog.slice(0,8).map(n=>clock(n[0])).join(', ')+')':''}.${r.nudges?'':' '+S.whyQuiet(r)}</p>
  ${s.phrases?`<div class="clips"><article class="clip best" id="cb"></article><article class="clip" id="cw"></article></div>
+ <section class="step" id="cmp" hidden></section>
  <section class="sec"><h2>Range</h2><div class="nums">${num(Math.round(s.inBand*100)+'%','of phrases in your band')}${num(Math.round(s.usual)+' Hz','usual pitch')}${num(Math.round(s.low)+' Hz','lowest phrase')}${num(Math.round(s.high)+' Hz','highest phrase')}</div><svg id="chart" role="img" aria-label="Pitch of each phrase through the session, with your 200 to 252 hertz band"></svg></section>
  <section class="sec"><h2>Tone</h2><div class="nums" style="grid-template-columns:1fr 1fr">${num(s.res==null?'–':Math.round(s.res),'Resonance. Your zone is 52 to 75, and higher is brighter.'+was('res'))}${num(s.breath==null?'–':Math.round(s.breath),'Breathiness. Higher is airier. Compare it only with your own sessions.'+was('breath'))}</div></section>
- <section class="step" id="talk"><h2>Talk it over with Claude</h2><p class="sm">Sends the numbers, never the audio.</p><div class="row">${sample?'<button class="pri" id="coach">Coach me</button>':''}<button id="copy">Copy the numbers</button></div><p id="said" hidden></p></section>`:'<p>No clear phrases were picked up, so there is nothing to report. Check that the right microphone is the Windows default.</p>'}
+ <section class="step" id="talk"><h2>Talk over the whole session</h2><p class="sm">Sends the numbers, never the audio.</p><div class="row">${sample?'<button class="pri" id="coach">Coach me</button>':''}<button id="copy">Copy the numbers</button></div><p id="said" hidden></p></section>`:'<p>No clear phrases were picked up, so there is nothing to report. Check that the right microphone is the Windows default.</p>'}
  <div class="row"><button class="pri" id="done">${r.done?'Back':'Done'}</button>${r.done?'':'<button id="more">Keep going</button>'}</div>${r.done?'':"<p class='sm'>Done deletes the clips you didn't keep. The numbers stay in this app.</p>"}`;
  show('report');scrollTo(0,0);if(s.phrases){clips();chart();ro.disconnect();ro.observe($('chart'))}}
-function clips(){hush();const mk=(list,i,best)=>{const c=list[i];if(!c)return`<h2>${best?'MVP clip':'Place to improve'}</h2><p>${cur.done?'No clip was kept.':best?'No phrase was clear enough to pick one.':'No other clear phrase was far from your goal.'}</p>`;const p=c.p,k=S.weakKind(p,cur.focus),facts=`${Math.round(p.f0)} Hz${p.res==null?'':', resonance '+Math.round(p.res)}`;
-  return`<h2>${best?'MVP clip':'Place to improve'}</h2><p>${best?`${facts}, ${clock(p.a)} in.${p.f0<200||p.f0>252?' The closest to your goal.':''}`:`${facts}, ${clock(p.a)} in. ${TIP[k]}`}</p><div class="play"><button data-play="${best?'best':'weak'}" aria-label="Play ${best?'MVP clip':'place to improve'}">${PLAY}</button><div class="wave" aria-hidden="true">${bars(c.clip.pcm)}</div></div>
+/* a clip's numbers, measured from the kept sound so they match the comparison below */
+const again=c=>{const q=VCUI.measured(c.clip.pcm);return q?{...c.p,f0:q.f0,res:q.res}:c.p};
+function clips(){hush();const mk=(list,i,best)=>{const c=list[i];if(!c)return`<h2>${best?'MVP clip':'Place to improve'}</h2><p>${cur.done?'No clip was kept.':best?'No phrase was clear enough to pick one.':'No other clear phrase was far from your goal.'}</p>`;const p=again(c),k=S.weakKind(p,cur.focus),facts=`${Math.round(p.f0)} Hz${p.res==null?'':', resonance '+Math.round(p.res)}`;
+  return`<h2>${best?'MVP clip':'Place to improve'}</h2><p>${best?`${facts}, ${clock(p.a)} in.${p.f0<200||p.f0>252?' Your best pick, even though the pitch sat outside your band.':''}`:`${facts}, ${clock(p.a)} in. ${TIP[k]}`}</p><div class="play"><button data-play="${best?'best':'weak'}" aria-label="Play ${best?'MVP clip':'place to improve'}">${PLAY}</button><div class="wave" aria-hidden="true">${bars(c.clip.pcm)}</div></div>
   <div class="row"><button data-keep="${best?'best':'weak'}" aria-pressed="${!!c.clip.keep}">${c.clip.keep?'Kept':'Keep'}</button>${list.length>1?`<button data-next="${best?'best':'weak'}">Pick another</button>`:''}</div>`};
- $('cb').innerHTML=mk(cur.best,iB,1);$('cw').innerHTML=mk(cur.weak,iW,0)}
+ $('cb').innerHTML=mk(cur.best,iB,1);$('cw').innerHTML=mk(cur.weak,iW,0);
+ const r=cur;VCUI.mount($('cmp'),{best:r.best[iB],weak:r.weak[iW],rec:r,tip:TIP,pron:PRON,save:()=>put(r),sample:()=>sample,play:sound,stop:hush,openMic:ask})}
 const ro=new ResizeObserver(()=>chart());
 function chart(){const s=$('chart');if(!s||!cur||s.clientWidth<120)return;const P=cur.phrases.filter(p=>!p.shout),W=s.clientWidth,H=200,L=50,B=26,f=P.map(p=>p.f0),lo=Math.min(170,...f)-8,hi=Math.max(260,...f)+8,X=t=>L+t/Math.max(cur.dur,1)*(W-L-10),Y=v=>10+(hi-v)/(hi-lo)*(H-B-10);
  const line=P.map((p,i)=>[p.a,S.median(f.slice(Math.max(0,i-4),i+5))]),dot=(c,col)=>c?`<circle cx="${X(c.p.a)}" cy="${Y(c.p.f0)}" r="8" fill="${col}" stroke="#16131b" stroke-width="3"/>`:'';
  s.innerHTML=`<rect x="${L}" y="${Y(252)}" width="${W-L-10}" height="${Y(200)-Y(252)}" fill="#143c37"/>${[252,200].map(v=>`<text x="${L-7}" y="${Y(v)+4}" text-anchor="end">${v}</text>`).join('')}${P.map((p,i)=>`<circle cx="${X(p.a).toFixed(1)}" cy="${Y(f[i]).toFixed(1)}" r="2.500" fill="${f[i]>=200&&f[i]<=252?'#4fd0ba':'#ffb066'}" opacity=".7"/>`).join('')}
  <path d="${line.map((q,i)=>(i?'L':'M')+X(q[0]).toFixed(1)+' '+Y(q[1]).toFixed(1)).join('')}" fill="none" stroke="#fff" stroke-width="2"/>${dot(cur.best[iB],'#9aa6ff')}${dot(cur.weak[iW],'#ffb066')}<text x="${L}" y="${H-6}">Start</text><text x="${W-10}" y="${H-6}" text-anchor="end">${long(cur.dur)}</text>`}
 function numbers(){const r=cur,s=S.summary(r.phrases),n=6,rows=[];for(let i=0;i<n;i++){const a=r.dur*i/n,q=S.summary(r.phrases.filter(p=>p.a>=a&&p.a<r.dur*(i+1)/n));if(q.phrases)rows.push(`${clock(a)} on: ${q.phrases} phrases, usual ${Math.round(q.usual)} Hz, ${Math.round(q.inBand*100)}% in band${q.res==null?'':', resonance '+Math.round(q.res)}`)}
- const c=(n,z)=>z?`${n}: ${Math.round(z.p.f0)} Hz${z.p.res==null?'':', resonance '+Math.round(z.p.res)}, at ${clock(z.p.a)}`:'';
+ const c=(n,z)=>z?`${n}: ${Math.round(again(z).f0)} Hz${again(z).res==null?'':', resonance '+Math.round(again(z).res)}, at ${clock(z.p.a)}`:'';
  return[`Voice session, ${long(r.dur)}, ${long(s.talk)} of talking, ${long(r.paused)} paused for character voices`,`Focus: ${r.focus}. Nudges: ${r.nudges}`,`Phrases: ${s.phrases}, usual ${Math.round(s.usual)} Hz, range ${Math.round(s.low)} to ${Math.round(s.high)} Hz, ${Math.round(s.inBand*100)}% in the 200 to 252 Hz band`,`Resonance ${s.res==null?'not measured':Math.round(s.res)} (goal zone 52 to 75), breathiness ${s.breath==null?'not measured':Math.round(s.breath)}`,...rows,c('Best clip',cur.best[iB]),c('Place to improve',cur.weak[iW])].filter(Boolean).join('\n')}
 async function coach(){const b=$('coach'),p=$('said');b.disabled=true;p.hidden=false;p.textContent='Thinking…';
  try{const a=await sample(`You are a warm, practical voice coach for a trans woman or transfeminine person working on a feminine voice. They just finished a long social voice session, such as a DnD night on a call. You only have measurements, not audio, and they are rough. In under 120 words of plain text with no headings: say what went well, name the clearest pattern over the session, and give one thing to try next time. Do not treat an average voice as the goal. Long sessions tire the voice, so if it dropped later, suggest rest and water, and say to stop if anything hurts.\n\n${numbers()}`,{onText:t=>{p.textContent=t.text}});p.textContent=a.text}
  catch(e){p.textContent=e&&e.text||'Claude could not answer here. Press Copy the numbers and paste them into a chat instead.'}b.disabled=false}
 
-async function home(){hush();cur=null;show('setup');opts();const a=await all(),un=a.find(r=>!r.done),old=a.filter(r=>r.done&&r.phrases.length).slice(0,8);
+async function home(){hush();VCUI.close();cur=null;show('setup');opts();const a=await all(),un=a.find(r=>!r.done),old=a.filter(r=>r.done&&r.phrases.length).slice(0,8);
  $('unfinished').hidden=!un;if(un){$('un-say').textContent=`From ${new Date(un.id).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}, ${long(un.dur)} so far.`;$('cont').onclick=()=>start(un);$('un-rep').onclick=()=>report(un)}
  $('past-box').hidden=!old.length;$('past').innerHTML=old.map(r=>{const s=S.summary(r.phrases);return`<button data-id="${r.id}"><span>${new Date(r.id).toLocaleDateString([], {dateStyle:'medium'})}</span><span class="sm">${long(r.dur)}, usually ${Math.round(s.usual)} Hz</span></button>`}).join('');$('past').onclick=e=>{const b=e.target.closest('button');if(b)report(old.find(r=>r.id===+b.dataset.id))}}
-function opts(){$('o-pace').innerHTML=[['gentle','Now and then'],['often','More often']].map(([v,n])=>`<button data-o="pace" data-v="${v}" aria-pressed="${o.pace===v}">${n}</button>`).join('');$('pace-say').textContent=o.focus==='off'?'Nudges are off.':o.pace==='often'?'After about 4 seconds of drifting speech, at most every 45 seconds.':'After about 8 seconds of drifting speech, at most every 3 minutes.';$('o-focus').innerHTML=FOCUS.map(([v,n])=>`<button data-o="focus" data-v="${v}" aria-pressed="${o.focus===v}">${n}</button>`).join('');$('o-words').innerHTML=Object.keys(WORDS).map(v=>`<button data-o="words" data-v="${v}" aria-pressed="${o.words===v}">${v}</button>`).join('')}
+function opts(){$('o-cue').innerHTML=[['on','Sound and text'],['','Text only']].map(([v,n])=>`<button data-cue="${v}" aria-pressed="${o.cue===!!v}">${n}</button>`).join('');$('o-pace').innerHTML=[['gentle','Now and then'],['often','More often']].map(([v,n])=>`<button data-o="pace" data-v="${v}" aria-pressed="${o.pace===v}">${n}</button>`).join('');$('pace-say').textContent=o.focus==='off'?'Nudges are off.':o.pace==='often'?'After about 4 seconds of drifting speech, at most every 45 seconds.':'After about 8 seconds of drifting speech, at most every 3 minutes.';$('o-focus').innerHTML=FOCUS.map(([v,n])=>`<button data-o="focus" data-v="${v}" aria-pressed="${o.focus===v}">${n}</button>`).join('');$('o-words').innerHTML=Object.keys(WORDS).map(v=>`<button data-o="words" data-v="${v}" aria-pressed="${o.words===v}">${v}</button>`).join('')}
 
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset,list=k=>cur[k],at=k=>k==='best'?iB:iW;
  if(b.id==='grow'){big=!big;size();place({pin:'top_right',...(big?BIG:SMALL)});if(run)paint(run)}
- else if(b.id==='demo'){const w=WORDS[o.words],k=o.focus==='resonance'||(o.focus==='both'&&$('demo-say').dataset.k==='low')?'dark':'low';$('demo-say').dataset.k=k;$('demo-say').textContent=w[k];$('demo-say').hidden=false}
+ else if(b.id==='demo'){const w=WORDS[o.words],k=o.focus==='resonance'||(o.focus==='both'&&$('demo-say').dataset.k==='low')?'dark':'low';$('demo-say').dataset.k=k;$('demo-say').textContent=w[k];$('demo-say').hidden=false;if(o.cue){const c=new (window.AudioContext||window.webkitAudioContext)();chime(c,k);setTimeout(()=>c.close(),900)}}
+ else if('cue'in d){o.cue=!!d.cue;mem.set('cue',o.cue?'on':'off');opts();document.querySelector(`[data-cue="${d.cue}"]`).focus()}
  else if(d.o){o[d.o]=d.v;mem.set(d.o,d.v);opts();document.querySelector(`[data-o="${d.o}"][data-v="${d.v}"]`).focus()}
- else if(d.play){const same=btn===b;hush();if(!same){btn=b;b.innerHTML=STOP;url=URL.createObjectURL(wav(list(d.play)[at(d.play)].clip.pcm));au.src=url;au.play().catch(hush)}}
+ else if(d.play){const same=btn===b;hush();if(!same){btn=b;b.innerHTML=STOP;url=URL.createObjectURL(wav(list(d.play)[at(d.play)].clip.pcm));au.src=url;au.play().catch(()=>hush())}}
  else if(d.keep){const c=list(d.keep)[at(d.keep)].clip;c.keep=!c.keep;b.textContent=c.keep?'Kept':'Keep';b.setAttribute('aria-pressed',c.keep);put(cur)}
  else if(d.next){if(d.next==='best')iB=(iB+1)%cur.best.length;else iW=(iW+1)%cur.weak.length;clips();chart();document.querySelector(`[data-next=${d.next}]`).focus()}
  else if(b.id==='coach')coach();
  else if(b.id==='copy'){const t=numbers();navigator.clipboard.writeText(t).then(()=>{b.textContent='Copied'},()=>{$('said').hidden=false;$('said').textContent=t})}
- else if(b.id==='done'){cur.done=true;for(const k of['best','weak'])cur[k]=cur[k].filter(c=>c.clip.keep);put(cur).then(home)}
+ else if(b.id==='done'){cur.done=true;for(const k of['best','weak'])cur[k]=cur[k].filter(c=>c.clip.keep);const ids=new Set([...cur.best.map(c=>'b'+c.clip.id),...cur.weak.map(c=>'w'+c.clip.id)]);for(const k in cur.chats||{})if(!k.split('-').every(i=>ids.has(i)))delete cur.chats[k];put(cur).then(home)}
  else if(b.id==='more'){hush();start(cur)}});
 $('mic').onclick=mic;$('go').onclick=()=>start();$('stop').onclick=finish;$('pause').onclick=toggle;
 $('top').onclick=async()=>{try{const a=await desk.window.setOptions(OPTS);$('top-say').textContent=a.applied==='next_open'?'Saved. Quit the app and open it again.':'Reloading…'}catch(e){mark('s-top','Off',1);$('top-say').textContent=code(e)==='EPERM'?"That was not allowed. You can change it from the app's Permissions menu.":'That did not work ('+code(e)+'). Quit the app, open it again and retry.'}};
@@ -203,7 +221,7 @@ addEventListener('pagehide',()=>{if(run)save()});
 
 function icon(){const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');g.fillStyle='#4b2438';g.fillRect(0,0,256,256);g.fillStyle='#4fd0ba';g.fillRect(0,92,256,72);g.strokeStyle='#fff';g.lineWidth=18;g.lineCap=g.lineJoin='round';g.beginPath();g.moveTo(34,190);g.bezierCurveTo(90,190,90,110,140,122);g.bezierCurveTo(180,132,180,112,222,112);g.stroke();return c.toDataURL('image/png')}
 home();
-async function boot(){const use=n=>globalThis.claude?globalThis.claude.use(n).catch(()=>null):Promise.resolve(null);use('sample').then(s=>{sample=s});const d=await use('desktop');
+async function boot(){const use=n=>globalThis.claude?globalThis.claude.use(n).catch(()=>null):Promise.resolve(null);use('sample').then(s=>{sample=s;VCUI.refresh()});const d=await use('desktop');
  if(d&&d.window){desk=d;$('s-top').hidden=$('quit').hidden=false;d.app.dock.setIcon(icon()).catch(()=>{});try{onTop=!!(await d.window.getOptions()).applied.alwaysOnTop}catch(e){}
   if(onTop){mark('s-top','On');$('top').hidden=true;$('normal').hidden=false;$('top-say').textContent='Drag it by its heading.'}if(mem.get('mic')&&!run)mic();return}
  const st=d&&d.install?await d.install.state().catch(()=>'unavailable'):'unavailable',b=$('install');$('s-app').hidden=false;
