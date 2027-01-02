@@ -3915,7 +3915,9 @@
   const TVY_QUIET_KEEP = 12; // frames, ~0.2 s
   const tvyQuiet = (fr) => fr.kind === 'silence' || (fr.kind === 'other' && !fr.whisperF);
   function tvyPush(T, fr) {
-    if (!T.el || !T.cfg || T.frozen) return;
+    if (!T.el || !T.cfg) return;
+    if (T.frozen && T.rearm && fr.kind === 'voiced') { T.rearm = T.frozen = false; T.live = []; T.cmp = null; T.you = null; }
+    if (T.frozen) return;
     if (!T.cfg.spot) {
       T.quiet = tvyQuiet(fr) ? (T.quiet || 0) + 1 : 0;
       if (T.quiet > TVY_QUIET_KEEP || (T.quiet && !T.live.length)) return;
@@ -3929,7 +3931,7 @@
   // The try is over: keep the stretch that was scored (the last window, trimmed to the sound) and compare it
   function tvyFreeze(T) {
     if (!T.cfg || T.frozen) return;
-    T.frozen = true; T.tries = (T.tries || 0) + 1;
+    T.rearm = false; T.frozen = true; T.tries = (T.tries || 0) + 1;
     const win = T.cfg.spot ? T.live || [] : (T.live || []).slice(-tvyWin(T));
     T.you = tvyStrip(T, win, true);
     tvyFrozenCmp(T); tvyDraw(T);
@@ -3959,11 +3961,11 @@
     const el = T.el; if (!el || !T.cfg) return;
     const spot = T.cfg.spot;
     const hold = !spot && T.cfg.def && Sustain.applies(T.cfg.def);
-    el.innerHTML = `<div class="tvy-head"><b>Target vs you</b><span class="tvy-btns">${hold ? '<button type="button" class="btn sm ghost tvy-hold"></button>' : ''}<button type="button" class="btn sm ghost tvy-play"${spot ? ' data-spot="1"' : ''}>▶ Hear target</button></span></div>
+    el.innerHTML = `<div class="tvy-head"><b>Target vs you</b><span class="tvy-btns">${hold ? '<button type="button" class="btn sm ghost tvy-hold"></button>' : ''}<button type="button" class="btn sm ghost tvy-play"${spot ? ' data-spot="1" hidden' : ''}>▶ Hear target</button></span></div>
       <canvas class="tvy-cv" height="170" role="img" aria-label="Spectrogram of the target and of you, side by side on one frequency scale"></canvas>
-      <p class="small tvy-read"><span class="tvy-say"></span></p>${spot ? '' : `
+      ${SPEC_KEY}<p class="small tvy-read"><span class="tvy-say"></span></p>${spot ? '' : `
       <div class="tvy-mine" hidden><span class="seg" role="radiogroup" aria-label="Compare with" hidden><button type="button" role="radio" data-w="typ">Typical</button><button type="button" role="radio" data-w="demo">Demo voice</button><button type="button" role="radio" data-w="mine">Your take</button></span><button type="button" class="btn sm ghost tvy-keep" hidden></button><button type="button" class="btn sm ghost tvy-forget" hidden title="Forget your kept take" aria-label="Forget your kept take">✕</button></div>`}`;
-    el.querySelector('.tvy-read').append(infoBadge('About Target vs you', `Left: ${spot ? 'the reference voice reading these words' : "this exercise's demo sound"}. Right: you, ${spot ? 'from your latest try' : 'live while you practise, then the stretch that was scored'}. Both are drawn the same way, low to high (0-${T.cfg.fmax / 1000} kHz), on the same time scale, with the formants read marked: F1 amber (jaw), F2 rose (tongue), F3 blue (lips and larynx)${T.cfg.wide ? ', and the centre of a hiss in the accent colour' : ''}. ${T.cfg.lines.length ? 'Dashed lines run across both at your goal for this sound; a band of yours sitting under its line means that part is darker than the goal. ' : spot ? 'A phrase has many vowels, so there is no single goal line; compare the shape of the bands word by word. ' : ''}The target is ${spot ? 'a machine reading (neural or demo voice), a guide rather than the only right way' : 'synthetic, at typical values, so your bands can sit a little apart and still be on goal'}. Measured on synthetic voices; real voices vary more.`));
+    el.querySelector('.tvy-read').append(infoBadge('About Target vs you', `Left: ${spot ? 'the reference voice reading these words' : "this exercise's demo sound"}. Right: you, ${spot ? 'from your latest try' : 'live while you practise, then the stretch that was scored'}. ${SPEC_HOW} Both are drawn the same way (0-${T.cfg.fmax / 1000} kHz) on the same time scale${T.cfg.wide ? ', and the centre of a hiss in the accent colour' : ''}. ${T.cfg.lines.length ? 'Dashed lines run across both at your goal for this sound; a band of yours sitting under its line means that part is darker than the goal. ' : spot ? 'A phrase has many vowels, so there is no single goal line; compare the shape of the bands word by word. ' : ''}The target is ${spot ? 'a machine reading (neural or demo voice), a guide rather than the only right way' : 'synthetic, at typical values, so your bands can sit a little apart and still be on goal'}. Measured on synthetic voices; real voices vary more.`));
     const btn = el.querySelector('.tvy-play'), hb = el.querySelector('.tvy-hold');
     btn.onclick = () => {
       if (!spot && exSrc) return stopExample();
@@ -4716,7 +4718,7 @@
       head.className = 'small'; head.textContent = `Watch the resonance score above once you add voice: your goal is ${Math.round(lo)} to ${Math.round(hi)}. Nothing you do here is counted, and the passage starts from the top when you're ready.`;
       if (tip) head.textContent = 'A quick reset for this snippet. Your live numbers are above, and nothing you do here is counted.';
       row.className = 'btn-row'; ready.type = 'button'; ready.className = 'btn primary'; ready.id = 'prep-ready'; ready.textContent = tip ? 'I\'m ready, try the snippet' : 'I\'m ready, read from the start';
-      ready.addEventListener('click', () => { this.close(); if (Run.on || Spot.cur) beginRun(); else Reader.restart(); if (Spot.cur) { Spot.cur.msg = ''; paintSpot(); } $('reader-stage').focus({ preventScroll: true }); });
+      ready.addEventListener('click', () => { this.close(); if (Run.on || Spot.cur) beginRun(); else Reader.restart(); if (Spot.cur) paintSpot(); $('reader-stage').focus({ preventScroll: true }); });
       row.append(ready); box.replaceChildren(head, body, row);
       box.hidden = false; $('reader').classList.add('prepping'); $('reader-prep-btn').setAttribute('aria-expanded', 'true');
       Reader.stopListen(); box.scrollTop = 0; Reader.fitSheet();
@@ -5298,6 +5300,7 @@
         <span class="tl-zoom" role="group" aria-label="Zoom"><button type="button" class="btn sm ghost" data-z="out" aria-label="Zoom out">−</button><button type="button" class="btn sm ghost" data-z="fit">Fit</button><button type="button" class="btn sm ghost" data-z="in" aria-label="Zoom in">+</button></span></div>
       <div class="tl-wrap"><div class="tl-scroll" tabindex="0" aria-label="Timeline, scrolls sideways"></div>
         <div class="tl-lanes" aria-hidden="true"></div></div>
+      ${hasAudio ? `${SPEC_KEY}<details class="spec-how small"><summary>How to read the spectrogram</summary><p>${SPEC_HOW}</p></details>` : ''}
       <div class="tl-readbox"><div class="tl-read${o.ref ? ' has-ref' : ''}${words ? '' : ' no-words'}" id="tl-read" aria-live="polite">${cueHtml({ note: o.hint, refWho: o.ref ? (o.refWho || 'demo voice') : null })}</div></div>`;
     const scroll = el.querySelector('.tl-scroll'), read = el.querySelector('#tl-read');
     let svg = null, head = null, cueG = null, playable = false, drag = null, grab = null, noClick = false;
@@ -5512,7 +5515,7 @@
     const t = Reader.current; if (!t) return;
     Player.stop(); Prep.close();
     Run.on = true; Run.text = t; Run.maxIdx = 0; Run.start = Date.now(); Run.frames = [];
-    if (Spot.cur) { const T = TvY.spot; T.live = []; T.frozen = false; T.cmp = null; T.you = null; }
+    if (Spot.cur) { const T = TvY.spot; T.live = []; T.rearm = T.frozen; } // the last try's picture stays until you speak again
     Words.resetHeard();
     Run.gates = { voiced: 0, formants: 0, steady: 0, scored: 0, loose: 0, refused: 0 };
     stopRunAudio(); if (stream && state.running === 'mic') startRunAudio(stream);
@@ -5591,7 +5594,7 @@
     if (rec.resonance == null && rec.sibS == null) {
       showReadingResult(null, 'Not enough voice was heard to score that reading, so nothing was saved. Check that the microphone is on and read a little louder.');
     } else {
-      Data.add('readings', rec);
+      Data.add('readings', rec); Lines.reading(rec);
       Replay.put(rec.id, { at: rec.at, tl });
       // the weakest sounds become suggested exercises in Practice
       const steps = buildPlan(st);
@@ -5923,11 +5926,12 @@
     if (!rec.byWord || !rec.byWord.some(w => w[1] != null || w[2] != null)) return '';
     if (!spots.length) return `<div class="fs"><h4>Focus spots</h4><p class="small">Every phrase was on your goal for resonance and pitch. Nothing to single out this time.</p></div>`;
     const texts = rec.byWord.map(w => w[0]);
-    return `<div class="fs"><div class="section-head"><h4>Focus spots${infoHtml('What focus spots are', 'The bits of the passage where getting to your goal gains the most: how far each word was from it, added up over the phrase. Practise one on its own, a few times, and see the score after every try.')}</h4><button type="button" class="btn sm primary" data-spot="0">Practise ${spots.length > 1 ? 'all ' + spots.length : 'it'}</button></div>
+    return `<div class="fs"><div class="section-head"><h4>Focus spots${infoHtml('What focus spots are', 'The bits of the passage where getting to your goal gains the most: how far each word was from it, added up over the phrase. Practise one on its own, a few times, and see the score after every try.')}</h4><span class="btn-row"><button type="button" class="btn sm" data-lines>Line by line</button><button type="button" class="btn sm primary" data-spot="0">Practise ${spots.length > 1 ? 'all ' + spots.length : 'it'}</button></span></div>
       <ul class="fs-list">${spotItems(texts, spots, priorReadings(rec), true)}</ul></div>`;
   }
   function wireFocus(box, rec, spots) {
-    const texts = rec.byWord ? rec.byWord.map(w => w[0]) : [];
+    const texts = rec.byWord ? rec.byWord.map(w => w[0]) : [], ln = box.querySelector('[data-lines]');
+    if (ln) { ln.hidden = !Texts.all().some(t => t.id === rec.text); ln.onclick = () => startLines(rec.text); }
     box.querySelectorAll('[data-spot]').forEach(b => b.addEventListener('click', () => startSpots(rec.text, rec.title, texts, spots, +b.dataset.spot, wordObjs(rec.byWord))));
   }
   // the weak spots of the last few readings of a passage together, for the History panel
@@ -5944,79 +5948,127 @@
         : `<p class="small">Over your last ${use.length} readings every phrase was on your goal.</p>`);
     box.querySelectorAll('[data-spot]').forEach(b => b.addEventListener('click', () => startSpots(id, last.title, texts, spots, +b.dataset.spot, merged)));
   }
-  // A practice of one or more spots in the reader: Spot.cur = { textId, title, texts, words (the reading's
-  // [{ p, r }] per word), spots, k, tries: [{ st, words }] }
+  // ---- practising a passage in small pieces ----
+  // A practice of one or more stretches in the reader (ladder.js): the focus spots of a reading, or every line of a
+  // passage. Each stretch can be taken whole, in pairs of words or word by word, for the measures you choose to count.
+  // Spot.cur = { textId, title, texts, lines (true: the whole passage), words (each word's latest numbers, { p, r }),
+  // spots: [{ a, b, why }], k, rung: 'all' | 'pairs' | 'words', count, parts: [{ a, b }], part,
+  // tries: [{ st, words }] of this part, last: the verdict on the latest try, take: its sound }
   const Spot = { cur: null };
-  function startSpots(textId, title, texts, spots, k, words) {
+  const L = window.VTLadder, COUNT_KEY = 'voicetrainer.linecount', LINES_KEY = 'voicetrainer.lines';
+  const WHY = { pitch: 'pitch', res: 'resonance', both: 'both' }, goals = () => ({ goal: state.goal, pitch: pitchBand(), res: target() });
+  const Lines = {
+    all() { try { return JSON.parse(localStorage.getItem(LINES_KEY)) || {}; } catch (e) { return {}; } },
+    get(id) { return this.all()[`${state.goal}|${id}`] || {}; },
+    put(id, m) { const all = this.all(); all[`${state.goal}|${id}`] = m; try { localStorage.setItem(LINES_KEY, JSON.stringify(all)); } catch (e) {} },
+    count(set) { try { if (set) localStorage.setItem(COUNT_KEY, set); return localStorage.getItem(COUNT_KEY) || 'pitch'; } catch (e) { return set || 'pitch'; } },
+    wordsOf: (t) => t.body.split(/\s+/).filter(Boolean),
+    // a finished reading says which lines are on the goal now
+    reading(rec) { const t = rec.byWord.map(w => w[0]); this.put(rec.text, L.fromReading(this.get(rec.text), t, wordObjs(rec.byWord), goals())); },
+    tally(t) { const w = this.wordsOf(t), m = this.get(t.id), ls = L.lines(w); return { n: ls.length, green: ls.filter(l => L.green(m, L.key(w, l), this.count())).length, any: ls.some(l => m[L.key(w, l)]) }; },
+  };
+  const COUNT_NAME = { pitch: 'pitch', res: 'resonance', both: 'pitch and resonance together' };
+  function startLines(id) {
+    const t = Texts.all().find(x => x.id === id); if (!t) return;
+    const texts = Lines.wordsOf(t), last = fullReadings(id).filter(r => r.byWord && r.byWord.length === texts.length).at(-1), m = Lines.get(id);
+    const spots = L.lines(texts), k = spots.findIndex(l => !L.green(m, L.key(texts, l), Lines.count()));
+    startSpots(id, t.title, texts, spots, Math.max(0, k), last ? wordObjs(last.byWord) : null, true);
+  }
+  function startSpots(textId, title, texts, spots, k, words, lines) {
     if (!spots.length) return;
     cancelRun();
     Reader.show(); Reader.setFull(true);
     if (Texts.all().some(t => t.id === textId)) Reader.pick(textId);
-    Spot.cur = { textId, title, texts, words: words || texts.map(() => ({ p: null, r: null })), spots, k: k || 0, tries: [] };
+    Spot.cur = { textId, title, texts, lines: !!lines, words: (words || texts.map(() => ({ p: null, r: null }))).slice(), spots, k: k || 0, rung: 'all', count: Lines.count() };
+    if (!lines) Spot.cur.count = spots[k || 0].why === 'pitch' ? 'pitch' : spots[k || 0].why === 'resonance' ? 'res' : 'both';
     loadSpot();
   }
-  function loadSpot() {
+  const spotKey = (S, sp) => L.key(S.texts, sp);
+  const spotGreen = (S, sp) => L.green(Lines.get(S.textId), spotKey(S, sp), S.count);
+  function loadSpot(rung) {
     const S = Spot.cur, sp = S.spots[S.k];
-    S.tries = []; S.msg = '';
+    if (rung) S.rung = rung;
+    if (sp.b === sp.a) S.rung = 'all';
+    S.parts = L.parts(S.texts, sp, S.rung); S.part = 0; S.won = false;
+    loadPart();
+  }
+  function loadPart() {
+    const S = Spot.cur, pt = S.parts[S.part];
+    clearTimeout(S.timer); S.tries = []; S.last = null; S.moving = false; S.before = S.words.slice(pt.a, pt.b + 1); S.msg = '';
     $('reader-form').hidden = true; $('reader-text').hidden = false; $('reader').classList.remove('editing');
-    Reader.render({ id: S.textId, title: S.title, body: S.texts.slice(sp.a, sp.b + 1).join(' ') });
+    Reader.render({ id: S.textId, title: S.title, body: S.texts.slice(pt.a, pt.b + 1).join(' ') });
     $('reader').classList.add('spot');
-    tvySetSpot(S, sp);
+    tvySetSpot(S, pt);
     beginRun();
     paintSpot();
+    $('reader-spot').scrollTop = 0;
   }
+  // what comes after a part that's on the goal: the next part, then the next step (words, pairs, whole), then the next line
+  function nextPart() {
+    const S = Spot.cur; if (!S) return;
+    clearTimeout(S.timer);
+    if (S.part + 1 < S.parts.length) { S.part++; return loadPart(); }
+    if (S.rung === 'words') return loadSpot(S.parts.length > 1 ? 'pairs' : 'all');
+    if (S.rung === 'pairs') return loadSpot('all');
+    nextSpot();
+  }
+  function nextSpot() {
+    const S = Spot.cur, n = S.spots.length;
+    if (S.lines) for (let d = 1; d <= n; d++) { const k = (S.k + d) % n; if (!spotGreen(S, S.spots[k]) && d < n) { S.k = k; return loadSpot('all'); } }
+    if (S.lines && S.spots.every(sp => spotGreen(S, sp))) { cancelRun(); S.won = true; return paintSpot(); }
+    S.k = (S.k + 1) % n; loadSpot('all');
+  }
+  function setCount(c) { const S = Spot.cur; S.count = Lines.count(c); S.won = false; clearTimeout(S.timer); renderReadings(); loadPart(); }
   function endSpots() {
     if (!Spot.cur) return;
+    clearTimeout(Spot.cur.timer); spotQuiet();
     Spot.cur = null; TvY.spot.el = null; TvY.spot.cfg = null;
     $('reader').classList.remove('spot');
     $('reader-spot').hidden = true;
     if (Run.on) cancelRun();
+    renderReadings();
+  }
+  function spotQuiet() { if (tvySrc) { tvySrc.onended = null; try { tvySrc.stop(); } catch (e) {} tvySrc = null; } if (Spot.cur) Spot.cur.playing = ''; }
+  // plays the reference or your latest try; the microphone waits, so it doesn't score what comes out of the speakers
+  function spotHear(what) {
+    const S = Spot.cur, again = S.playing === what; clearTimeout(S.timer); spotQuiet();
+    if (again) { beginRun(); return paintSpot(); }
+    const c = TvY.spot.cfg, x = what === 'me' ? S.take : c && c.x && { x: c.x, fs: c.fs }; if (!x) return;
+    if (Run.on) cancelRun();
+    S.playing = what; tvyPlayRaw(x.x, x.fs);
+    tvySrc.onended = () => { tvySrc = null; S.playing = ''; if (Spot.cur === S) setTimeout(() => { if (Spot.cur === S && !S.playing && !Run.on && !S.won) { beginRun(); paintSpot(); } }, 250); };
+    paintSpot();
   }
   function finishSpot() {
-    const S = Spot.cur, sp = S.spots[S.k];
+    const S = Spot.cur, sp = S.spots[S.k], pt = S.parts[S.part], whole = S.rung === 'all', one = pt.b - pt.a < 2;
     // which sound belongs to which word is worked out again now the whole try is there: the highlight is only a live guess
     const script = Reader.words.map(w => w.text), al = D.alignByClass(Run.frames, script);
     const fl = al && al.last >= script.length - 1 ? D.readingVowels(D.retagFrames(Run.frames, al.ws), script, PRON).frames : Run.frames;
-    const wr = D.wordReport(fl, script.length), st = D.spotStats(sp, wr);
+    const wr = D.wordReport(fl, script.length), texts = S.texts.slice(pt.a, pt.b + 1);
+    const on = Run.frames.filter(f => f.f0 > 0 || f.kd === 's');
+    if (on.length && Tap.n > 0) { // its sound, to hear back
+      const fs = Tap.ring.fs, z = Tap.ring.total, at = (t) => z - (performance.now() - t) / 1000 * fs;
+      S.take = { x: Tap.ring.slice(at(on[0].t - 250), at(on.at(-1).t + 200)), fs };
+    }
     tvyFreeze(TvY.spot);
     endRun(); session = newSession(); resetSessionViews();
-    if (st.r == null && st.p == null) { S.msg = 'Not enough voice was heard to score that try. Read it again a little louder.'; paintSpot(); return; }
-    S.tries.push({ st, words: wr });
-    const pitchSpot = sp.why === 'pitch', score = pitchSpot ? st.p : st.r;
-    if (score != null) recordPractice({ id: spotId(S.textId, sp), label: `“${clipQuote(S.texts, sp)}”`, kind: pitchSpot ? 'spotpitch' : 'spot', score: Math.round(score * 10) / 10 });
-    S.msg = '';
+    if (!wr.some(w => w.p != null || w.r != null)) { S.last = null; S.msg = "I didn't catch enough voice there. Try it a little louder."; S.timer = setTimeout(listenAgain, 900); return paintSpot(); }
+    const j = L.judge(wr, goals(), S.count), why = WHY[S.count], st = D.clipStats(wr);
+    S.tries.push({ st, words: wr }); S.last = j; S.msg = '';
+    wr.forEach((w, i) => { const o = S.words[pt.a + i]; S.words[pt.a + i] = { p: w.p != null ? w.p : o.p, r: w.r != null ? w.r : o.r, now: true }; });
+    if (whole) {
+      Lines.put(S.textId, L.mark(Lines.get(S.textId), spotKey(S, sp), j));
+      const score = why === 'pitch' ? st.p : st.r;
+      if (score != null) recordPractice({ id: spotId(S.textId, sp), label: `“${clipQuote(S.texts, sp)}”`, kind: why === 'pitch' ? 'spotpitch' : 'spot', score: Math.round(score * 10) / 10 });
+    }
+    S.unread = j.unread ? (S.unread || 0) + 1 : 0;
+    const pass = j.ok || (one && S.unread > 1); // a word too short to measure doesn't hold you up
+    if (pass && !j.ok) S.unread = 0;
+    // on the goal: on to the next piece by itself. Not yet: it listens for another try straight away
+    S.moving = pass; S.timer = setTimeout(pass ? nextPart : listenAgain, pass ? (one ? 1400 : 2600) : 500);
     paintSpot();
   }
-  // how a word is off, in plain words: resonance dark or bright, pitch low or high
-  function offWord(w, why) {
-    const fem = state.goal === 'fem', f = D.wordShortfall(w, focusOpts()), out = [];
-    if (why !== 'pitch' && f.r > 0) out.push(`${fem ? 'dark' : 'bright'} (${Math.round(w.r)})`);
-    if (why !== 'resonance' && f.p > 0) out.push(`${fem ? 'low' : 'high'} (${Math.round(w.p)} Hz)`);
-    return out.join(' and ');
-  }
-  // the verdict after a try: overall, then which words moved, then what is left
-  function spotVerdict(c, sp, texts) {
-    const n = c.gaps.length - 1, last = c.gaps[n], first = c.gaps[0], q = (w, i) => `“${escapeHtml(texts[sp.a + i].replace(/[.,;:!?"]+$/g, '').replace(/^["“]/, ''))}”`;
-    const list = (xs) => (xs.length <= 1 ? xs.join('') : xs.slice(0, -1).join(', ') + ' and ' + xs.at(-1));
-    let head;
-    if (last == null) head = 'This try had no numbers for the words that were off. Read it again a little louder.';
-    else if (last === 0) head = n > 1 && c.gaps.slice(1, -1).every(g => g === 0) ? 'On your goal again. That is how it sticks.' : 'All on your goal this time.';
-    else if (first == null) head = 'Scored. There were no numbers for these words in the reading, so compare your tries with each other.';
-    else if (last < first * 0.85) head = `Closer than in the reading${c.best === n - 1 && n > 1 ? ', and your closest try yet' : c.best !== n - 1 ? `, though try ${c.best + 1} was closer` : ''}.`;
-    else if (last > first * 1.15) head = 'Further from your goal than in the reading. Tap Hear it read, then try again slowly.';
-    else head = 'About the same as in the reading.';
-    const reached = [], moved = [];
-    c.words.forEach((w, i) => {
-      if (w.state === 'reached') reached.push(q(w, i));
-      else if (w.state === 'better') moved.push(`${q(w, i)} moved closer but is still ${offWord(w.last, sp.why)}`);
-      else if (w.state === 'worse') moved.push(`${q(w, i)} moved away and is ${offWord(w.last, sp.why)}`);
-      else if (w.gap1 > 0) moved.push(`${q(w, i)} is still ${offWord(w.last, sp.why)}`);
-    });
-    const parts = [head];
-    if (reached.length) parts.push(`${list(reached)} reached your goal.`);
-    if (moved.length) parts.push(moved.join('; ') + '.');
-    return parts.join(' ');
-  }
+  function listenAgain() { const S = Spot.cur; if (!S || Run.on || S.playing || Prep.on) return; beginRun(); paintSpot(); }
   // bars for the reading and each try: how far from the goal, shorter is better
   function spotBars(c) {
     const W = 28, G = 8, H = 56, T = 4, n = c.gaps.length, max = Math.max(5, ...c.gaps.filter(g => g != null));
@@ -6031,36 +6083,70 @@
     const w = n * (W + G) - G;
     return `<svg class="rs-bars" width="${w}" height="${H + 16}" viewBox="0 0 ${w} ${H + 16}" role="img" aria-label="Distance from your goal in the reading and each try"><line class="rs-base" x1="0" x2="${w}" y1="${H}" y2="${H}"/>${svg}</svg>`;
   }
-  // the quick reset for the open focus spot, going by the latest try, or by the reading before the first one
+  // the quick reset for the open stretch, going by the latest numbers
   function spotTip() {
     const S = Spot.cur; if (!S) return null;
-    const sp = S.spots[S.k], last = S.tries.length ? S.tries.at(-1).words : S.words.slice(sp.a, sp.b + 1);
-    const at = (ws) => ws.map(w => D.wordShortfall(w, focusOpts()));
-    return window.VTSpotTips.reset({ words: S.texts.slice(sp.a, sp.b + 1), gaps: at(last), why: sp.why, goal: state.goal, band: pitchBand(), vowels: (w) => D.wordVowels(w, PRON).keys });
+    const pt = S.parts[S.part], why = WHY[S.count], gaps = S.words.slice(pt.a, pt.b + 1).map(w => D.wordShortfall(w, focusOpts()));
+    return window.VTSpotTips.reset({ words: S.texts.slice(pt.a, pt.b + 1), gaps, why, goal: state.goal, band: pitchBand(), vowels: (w) => D.wordVowels(w, PRON).keys });
   }
+  // the numbers under a word, for the measures that count: ✓ on the goal, ↑ or ↓ which way it needs to go
+  function wordMarks(w, count) {
+    const d = L.side(w, goals()), out = [];
+    if (count !== 'res') out.push({ v: w.p > 0 ? Math.round(w.p) : null, d: d.p });
+    if (count !== 'pitch') out.push({ v: w.r != null ? Math.round(w.r) : null, d: d.r });
+    const read = out.filter(x => x.d != null);
+    return { cls: !read.length ? '' : read.every(x => x.d === 0) ? 'ok' : 'off', html: out.map(x => (x.v == null ? '–' : `${x.v}${x.d === 0 ? ' ✓' : x.d < 0 ? ' ↑' : ' ↓'}`)).join(' · ') };
+  }
+  const segHtml = (id, label, items, cur) => `<span class="ld-set"><span class="small muted" id="${id}-l">${label}</span><span class="seg" role="radiogroup" aria-labelledby="${id}-l" id="${id}">${items.map(([k, t]) => `<button type="button" role="radio" data-k="${k}" aria-checked="${k === cur}">${t}</button>`).join('')}</span></span>`;
+  // the picture's key, in plain words, beside every spectrogram with the three lines
+  const SPEC_KEY = `<p class="small spec-key"><span><i class="dot f1"></i>Jaw: higher is more open</span><span><i class="dot f2"></i>Tongue: higher is further forward</span><span><i class="dot f3"></i>Lips and larynx: higher is smaller</span></p>`;
+  const SPEC_HOW = 'Time runs left to right. Low sounds are at the bottom, high ones at the top, and the stronger the colour, the louder. The three lines are the resonances of your whole throat and mouth (F1, F2, F3), not separate chambers, but each mostly follows one part: amber your jaw, pink your tongue, blue your lips and how high your larynx sits. Every vowel has its own pattern, so compare the same word with itself. A brighter voice shifts all three up; a darker one shifts them down. Colour high up with no lines is a hiss, like s or sh.';
   function paintSpot() {
     const S = Spot.cur, box = $('reader-spot'); if (!S) return;
-    const sp = S.spots[S.k], why = sp.why, before = S.words.slice(sp.a, sp.b + 1);
-    const c = D.compareTries(before, S.tries.map(t => t.words), why, focusOpts());
-    const fmt = (w) => (w ? [why !== 'pitch' ? (w.r != null ? Math.round(w.r) : '–') : null, why !== 'resonance' ? (w.p > 0 ? Math.round(w.p) + ' Hz' : '–') : null].filter(v => v != null).join(' · ') : '–');
-    const ARROW = { reached: '✓', better: '↑', worse: '↓', same: '=', on: '✓', none: '' };
-    const chips = c.words.map((w, i) => `<li class="rs-w ${w.state}${w.gap1 > 0 ? ' off' : ''}"><b>${escapeHtml(S.texts[sp.a + i])}</b><span>${fmt(w.before)}${S.tries.length ? ` → ${fmt(w.last)} <i aria-hidden="true">${ARROW[w.state]}</i>` : ''}</span></li>`).join('');
-    const showMsg = S.msg || (Run.on ? (S.tries.length ? `Try ${S.tries.length + 1}: ${Reader.mode === 'tap' ? 'tap as you say each word, and once more after the last.' : 'read the line, then pause.'}` : Reader.mode === 'tap' ? 'Tap as you say each word. One more tap after the last word scores it.' : 'Read the line aloud. It scores itself when you reach the end and pause, or press Finish.') : '');
+    const sp = S.spots[S.k], pt = S.parts[S.part], n = S.spots.length, noun = S.lines ? 'line' : 'snippet', g = goals(), green = S.spots.filter(x => spotGreen(S, x)).length;
+    const open = box.querySelector('.ld-more') ? box.querySelector('.ld-more').open : false;
     box.hidden = false;
-    box.innerHTML = `<div class="rs-head"><b>Focus spot${S.spots.length > 1 ? ` ${S.k + 1} of ${S.spots.length}` : ''}</b><span class="muted small">${escapeHtml(spotWhat(sp))}</span></div>
-      <div class="rs-body">${S.tries.length ? `<figure class="rs-fig">${spotBars(c)}<figcaption class="small muted">Distance from your goal: R is the reading, then each try. Shorter is better.</figcaption></figure>` : ''}
-      <div class="rs-cmp"><p class="small muted rs-cap">${S.tries.length ? `Each word: in the reading → try ${S.tries.length}` : 'Each word in the reading'} (${why === 'pitch' ? 'pitch' : why === 'resonance' ? 'resonance' : 'resonance · pitch'})</p><ul class="rs-words">${chips}</ul></div></div>
-      ${S.tries.length && !Run.on && !S.msg ? `<p class="rs-verdict">${spotVerdict(c, sp, S.texts)}</p>` : ''}
-      <p class="small rs-msg">${escapeHtml(showMsg)}</p>
-      ${c.gaps.at(-1) === 0 && S.tries.length ? '' : `<p class="small rs-tip">${escapeHtml(spotTip().hint)} <button type="button" class="linkish" id="rs-reset">Show the steps</button></p>`}
-      <figure class="tvy" id="rs-tvy"></figure>
-      <div class="btn-row">${Run.on ? (Reader.mode === 'tap' ? `<button type="button" class="btn sm primary" id="rs-tap">${Reader.idx >= Reader.words.length - 1 ? 'Said it: score this try' : 'Next word'}</button>` : '') : '<button type="button" class="btn sm primary" id="rs-again">Again</button>'}${S.spots.length > 1 ? `<button type="button" class="btn sm" id="rs-next">${S.k + 1 < S.spots.length ? 'Next spot' : 'First spot'}</button>` : ''}<button type="button" class="btn sm ghost" id="rs-done">Done</button></div>`;
+    if (S.won) {
+      const next = { pitch: 'res', res: 'both' }[S.count];
+      box.innerHTML = `<div class="ld-won"><h3>Every line is green for ${COUNT_NAME[S.count]}.</h3><p>${next ? `Next, go round again for ${COUNT_NAME[next]}${next === 'both' ? '' : ' on its own'}, or read the whole passage and see how much of it holds.` : 'Now read the whole passage and see how much of it holds.'}</p><div class="btn-row">${next ? `<button type="button" class="btn primary" id="ld-next">Work on ${COUNT_NAME[next]}</button>` : ''}<button type="button" class="btn${next ? '' : ' primary'}" id="ld-read">Read the whole passage</button><button type="button" class="btn ghost" id="rs-done">Close</button></div></div>`;
+      if (next) $('ld-next').onclick = () => { S.count = Lines.count(next); S.won = false; const k = S.spots.findIndex(x => !spotGreen(S, x)); S.k = Math.max(0, k); loadSpot('all'); };
+      $('ld-read').onclick = () => startReading(S.textId); $('rs-done').onclick = () => $('reader-close').click();
+      return;
+    }
+    const map = n > 1 ? `<ol class="ld-map" aria-label="${S.lines ? 'Lines' : 'Snippets'}">${S.spots.map((x, i) => { const ok = spotGreen(S, x); return `<li><button type="button" data-i="${i}" class="${ok ? 'ok' : ''}"${i === S.k ? ' aria-current="true"' : ''} aria-label="${noun} ${i + 1}${ok ? ', on your goal' : ''}" title="${escapeHtml(clipQuote(S.texts, x))}">${ok ? '✓' : i + 1}</button></li>`; }).join('')}</ol>` : '';
+    const words = S.texts.slice(sp.a, sp.b + 1).map((t, i) => { const at = sp.a + i, m = wordMarks(S.words[at], S.count), here = at >= pt.a && at <= pt.b; return `<button type="button" class="ld-w ${here ? 'here ' : ''}${m.cls}${S.words[at].now ? '' : ' old'}" data-w="${at}" title="Practise this word"><b>${escapeHtml(t)}</b><span>${m.html}</span></button>`; }).join('');
+    const c = S.tries.length ? D.compareTries(S.before, S.tries.map(t => t.words), WHY[S.count], focusOpts()) : null;
+    const piece = S.rung === 'all' ? `the ${noun}` : pt.a === pt.b ? `“${escapeHtml(S.texts[pt.a].replace(/[.,;:!?]+$/, ''))}”` : `“${escapeHtml(clipQuote(S.texts, pt))}”`;
+    const verdict = S.last ? `<b>${S.last.ok ? 'On your goal.' : S.last.unread ? "Couldn't tell." : 'Not yet.'}</b> ${escapeHtml(L.say(S.last, S.texts.slice(pt.a, pt.b + 1), g, S.count))}` : escapeHtml(S.msg);
+    const now = S.playing ? (S.playing === 'me' ? 'Playing your try.' : 'Playing the reference voice.') : Run.on ? `${S.last && !S.last.ok ? 'Listening again' : 'Listening'}: say ${piece}, then pause.` : S.last && S.moving ? 'Moving on…' : '';
+    const stuck = S.rung === 'all' && S.last && !S.last.ok && sp.b > sp.a;
+    box.innerHTML = `<div class="ld-head"><b>${S.lines ? 'Line' : 'Snippet'} ${S.k + 1} of ${n}</b><span class="small muted">${n > 1 ? `${green} of ${n} green for ${COUNT_NAME[S.count]}` : ''}</span><button type="button" class="btn sm ghost" id="rs-done">Done</button></div>
+      ${map}
+      <div class="ld-sets">${segHtml('ld-count', 'What counts', [['pitch', 'Pitch'], ['res', 'Resonance'], ['both', 'Both']], S.count)}${sp.b > sp.a ? segHtml('ld-rung', 'Practise it', [['words', 'Word by word'], ['pairs', 'In pairs'], ['all', `Whole ${noun}`]], S.rung) : ''}</div>
+      <div class="ld-text${S.rung === 'all' ? '' : ' piece'}">${words}</div>
+      <p class="small muted ld-cap">${S.count === 'pitch' ? `Pitch in Hz. Goal: ${g.pitch[0]} to ${g.pitch[1]}.` : S.count === 'res' ? `Resonance score. Goal: ${state.goal === 'fem' ? g.res[0] + ' or more' : g.res[1] + ' or less'}.` : `Pitch in Hz (goal ${g.pitch[0]} to ${g.pitch[1]}) · resonance (goal ${state.goal === 'fem' ? g.res[0] + ' or more' : g.res[1] + ' or less'}).`} ↑ needs to go up, ↓ down, – couldn't be read.${S.words.slice(sp.a, sp.b + 1).some(w => !w.now && (w.p || w.r != null)) ? ' Faded numbers are from your last reading.' : ''}</p>
+      <div class="ld-say" aria-live="polite"><p class="${S.last ? (S.last.ok ? 'ok' : 'off') : ''}">${verdict}</p><p class="ld-now${Run.on ? ' on' : ''}">${now}</p></div>
+      <div class="btn-row">${stuck ? `<button type="button" class="btn sm primary" id="ld-break">Break it into words</button>` : ''}<button type="button" class="btn sm" id="ld-score"${Run.on ? '' : ' disabled'}>I've said it</button><button type="button" class="btn sm" id="ld-ref">${S.playing === 'ref' ? '■ Stop' : '▶ Hear it'}</button>${S.take ? `<button type="button" class="btn sm" id="ld-me">${S.playing === 'me' ? '■ Stop' : '▶ Hear me'}</button>` : ''}<button type="button" class="btn sm ghost" id="ld-skip">${S.last && S.last.ok ? 'Next' : 'Skip'}</button></div>
+      ${S.last && S.last.ok ? '' : `<p class="small rs-tip">${escapeHtml(spotTip().hint)} <button type="button" class="linkish" id="rs-reset">Show the steps</button></p>`}
+      <details class="ld-more"${open ? ' open' : ''}><summary>Compare your tries and sound pictures</summary>
+        ${c ? `<figure class="rs-fig">${spotBars(c)}<figcaption class="small muted">Distance from your goal: ${S.before.some(w => w.p || w.r != null) ? 'R is before, then' : ''} each try. Shorter is better.</figcaption></figure>` : '<p class="small muted">Your tries of this piece will be compared here.</p>'}
+        <figure class="tvy" id="rs-tvy"></figure></details>`;
     tvyAttach(TvY.spot, $('rs-tvy'));
-    if ($('rs-reset')) $('rs-reset').onclick = () => { Prep.open(); $('reader-prep').focus({ preventScroll: true }); };
-    if ($('rs-tap')) $('rs-tap').onclick = () => Reader.tap();
-    const again = $('rs-again'); if (again) again.onclick = () => { S.msg = ''; beginRun(); paintSpot(); };
-    const next = $('rs-next'); if (next) next.onclick = () => { cancelRun(); S.k = (S.k + 1) % S.spots.length; loadSpot(); };
-    $('rs-done').onclick = () => { $('reader-close').click(); };
+    box.querySelector('.ld-more').addEventListener('toggle', () => tvyDraw(TvY.spot));
+    const on = (id, f) => { const b = $(id); if (b) b.onclick = f; };
+    const segs = (id, f) => { const b = $(id); if (b) b.querySelectorAll('button').forEach(x => { x.onclick = () => f(x.dataset.k); }); };
+    segs('ld-count', setCount); segs('ld-rung', (k) => { clearTimeout(S.timer); spotQuiet(); loadSpot(k); });
+    box.querySelectorAll('.ld-map button').forEach(b => { b.onclick = () => { clearTimeout(S.timer); spotQuiet(); S.k = +b.dataset.i; loadSpot('all'); }; });
+    box.querySelectorAll('.ld-w').forEach(b => { b.onclick = () => { clearTimeout(S.timer); spotQuiet(); S.rung = 'words'; S.parts = L.parts(S.texts, sp, 'words'); const w = +b.dataset.w; let i = S.parts.findIndex(x => x.a === w); if (i < 0) { S.parts.push({ a: w, b: w }); S.parts.sort((x, y) => x.a - y.a); i = S.parts.findIndex(x => x.a === w); } S.part = i; loadPart(); }; });
+    on('ld-break', () => loadSpot('words')); on('ld-score', () => spotNow()); on('ld-ref', () => spotHear('ref')); on('ld-me', () => spotHear('me'));
+    on('ld-skip', () => { spotQuiet(); nextPart(); });
+    on('rs-reset', () => { clearTimeout(S.timer); spotQuiet(); Prep.open(); $('reader-prep').focus({ preventScroll: true }); });
+    on('rs-done', () => $('reader-close').click());
+  }
+  // "I've said it" or the space bar: score what was heard without waiting for the pause
+  function spotNow() {
+    if (!Run.on || Spot.ending || !Run.frames.some(f => f.f0 > 0)) return;
+    const run = Run.start; Spot.ending = setTimeout(() => { Spot.ending = 0; if (Run.on && Spot.cur && Run.start === run) finishSpot(); }, 350);
   }
   function wireWordReport(box, rec, ref) {
     const svg = box.querySelector('.wr-svg'); if (!svg) return;
@@ -6107,6 +6193,10 @@
       dv.title = `Hear the ${RefRead.whoFor(t)} read it, and see what the app measures`;
       dv.addEventListener('click', () => showRefResult(t));
       li.querySelector('.rd-actions').appendChild(dv);
+      const tl = Lines.tally(t), lb = document.createElement('button'); lb.type = 'button'; lb.className = 'btn sm'; lb.textContent = 'Line by line';
+      lb.title = 'Work through it a line at a time until every line is on your goal'; lb.addEventListener('click', () => startLines(t.id));
+      li.querySelector('.rd-actions').insertBefore(lb, dv);
+      if (tl.any) { const p = document.createElement('span'); p.className = 'rd-green small'; p.innerHTML = `<i style="--part:${tl.green / tl.n}"></i>${tl.green} of ${tl.n} lines green for ${COUNT_NAME[Lines.count()]}`; li.querySelector('.rd-text').append(p); }
       if (t.id.startsWith('u-')) {
         const e = document.createElement('button'); e.type = 'button'; e.className = 'btn sm ghost'; e.textContent = 'Edit';
         e.addEventListener('click', () => { Reader.show(); Reader.setFull(true); Reader.editForm(Texts.user.find(x => x.id === t.id)); });
@@ -7806,30 +7896,32 @@
     open: false, mode: 'voice', words: [], idx: 0, tracker: new D.NucleusTracker(),
     paceT: 0, paceLast: 0, size: 2, current: null, backs: 0,
     frame(fr) {
-      if (!this.open || !this.words.length || Prep.on || this.mode === 'tap') return;
+      if (!this.open || !this.words.length || Prep.on || (this.mode === 'tap' && !Spot.cur)) return;
       const now = performance.now();
       this.tracker.push(fr, now);
-      if (this.mode === 'voice') {
+      if (this.mode === 'voice' || Spot.cur) {
         const i = Follow.push(fr, now);
         this.backs = i === this.idx - 1 ? this.backs + 1 : 0; // one word back is usually a wobble, so it waits a moment
         if (i !== this.idx && (i !== this.idx - 1 || this.backs > 24)) this.go(i, true);
       }
       this.spotEnd();
     },
-    // a focus spot scores itself once the last word is reached and the voice stops, or after a longer stop once most of it
-    // has been said (the highlight is a guess, so it never gets to keep you waiting)
+    // a stretch you practise scores itself when you stop: after a short pause for a word or two, or once its last word is
+    // reached, or after a longer stop once most of it has been said (the highlight is a guess, so it never keeps you waiting)
     spotEnd() {
       if (!Run.on || !Spot.cur) return;
-      const quiet = this.tracker.silentMs, voiced = Run.frames.reduce((n, f) => n + (f.f0 > 0 ? 1 : 0), 0);
-      if (!voiced || quiet < 900) return;
-      const syl = this.words.reduce((n, w) => n + D.countSyllables(w.text), 0);
-      if (this.idx >= this.words.length - 1 || (quiet > 1800 && voiced > 4 * syl)) finishSpot();
+      const quiet = this.tracker.silentMs, n = this.words.length; if (quiet < 600) return;
+      const voiced = Run.frames.reduce((m, f) => m + (f.f0 > 0 ? 1 : 0), 0), syl = this.words.reduce((m, w) => m + D.countSyllables(w.text), 0);
+      if (voiced < 4) return;
+      if (n <= 2 ? voiced >= 3 * syl : (this.idx >= n - 1 && quiet > 900 && voiced > 3 * syl) || (quiet > 1600 && voiced > 4 * syl)) return finishSpot();
+      if (quiet > 2500) { Run.frames = []; this.restart(); } // a cough, or a false start
     },
-    // Tap to advance: on to the next word, and one more tap after the last word ends the reading (or scores the focus spot)
+    // Tap to advance: on to the next word, and one more tap after the last word ends the reading
     tap() {
+      if (Spot.cur) return spotNow();
       if (this.idx < this.words.length - 1) { this.lastAt = performance.now(); return this.go(this.idx + 1, false); }
       if (!Run.on || this.ending || this.synth || this.tts || performance.now() - (this.lastAt || 0) < 250) return; // a double tap is one tap
-      if (!Spot.cur && !Run.frames.some(f => f.f0 > 0)) return;
+      if (!Run.frames.some(f => f.f0 > 0)) return;
       const run = Run.start; // the last word's sound is still on its way through the analyser
       this.ending = setTimeout(() => { this.ending = 0; if (Run.on && Run.start === run) finishReading(); }, 350);
     },
@@ -7859,7 +7951,6 @@
           stage.scrollTo({ top: target, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
         }
       }
-      if ($('rs-tap')) $('rs-tap').textContent = this.idx >= els.length - 1 ? 'Said it: score this try' : 'Next word';
       const who = this.synth && this.synth.who || 'demo voice';
       $('rh-hint').textContent = this.synth ? (!this.synth.src ? `Getting the ${RefRead.whoFor(this.current)} ready…` : state.running === 'mic' ? `The ${who} is reading. The microphone hears it from the speakers, so the meters show it; it does not count toward your progress.` : `The ${who} is reading, and the meters are measuring it live. It does not count toward your progress. Reference under Readings shows its pitch and resonance word by word.`)
         : this.tts ? (state.running === 'mic' ? 'The speech voice is reading. The microphone picks it up, so the meters show it (use speakers, not headphones); it does not count toward your progress.' : 'The speech voice is reading. Start the microphone too if you want the meters to follow it through your speakers.') : this.idx >= els.length - 1 ? (Run.on && this.mode === 'tap' ? 'Last word. Say it, then tap once more to finish.' : Run.on ? 'Last word. Press Finish when you have read it.' : 'Last word. Back to start to read it again.') : this.mode === 'tap' ? 'Tap the text or press Space as you say each word. Backspace goes back.' : this.mode === 'pace' ? 'The highlight moves at a steady pace. Click any word to jump there.' : state.running === 'mic' ? 'Read aloud. The highlight follows your voice; click a word if it drifts.' : 'Start the microphone and read aloud.';
@@ -8063,7 +8154,7 @@
     tick() {
       if (!this.open) return;
       requestAnimationFrame(() => this.tick());
-      if (this.mode !== 'pace' || !this.words.length || Prep.on) { this.paceLast = performance.now(); return; }
+      if (this.mode !== 'pace' || Spot.cur || !this.words.length || Prep.on) { this.paceLast = performance.now(); return; }
       const now = performance.now(), dt = now - this.paceLast; this.paceLast = now;
       this.paceT += dt;
       const w = this.words[this.idx];
@@ -8210,7 +8301,7 @@
       }
       $('reader-restart').addEventListener('click', () => this.restart());
       $('reader-pick').addEventListener('change', (e) => { endSpots(); this.pick(e.target.value); if (Run.on) { if (this.current && this.current.id === e.target.value) beginRun(); else cancelRun(); } });
-      for (const k of ['voice', 'pace', 'tap']) $('rmode-' + k).addEventListener('click', () => { this.setMode(k); $('reader-stage').focus({ preventScroll: true }); if (Spot.cur) paintSpot(); });
+      for (const k of ['voice', 'pace', 'tap']) $('rmode-' + k).addEventListener('click', () => { this.setMode(k); $('reader-stage').focus({ preventScroll: true }); });
       $('reader-wpm').addEventListener('input', (e) => { $('reader-wpm-out').textContent = e.target.value; });
       const size = (d) => { this.size = clamp(this.size + d, 1.2, 3.6); $('reader-text').style.setProperty('--rsize', this.size + 'rem'); };
       $('reader-smaller').addEventListener('click', () => size(-0.25));
@@ -8240,7 +8331,7 @@
         if (!this.full && !inPane) return;
         if (e.key === 'Escape') { if (!$('reader-form').hidden) $('rf-cancel').click(); else if (this.full) this.setFull(false); else this.collapse(true); return; }
         if (e.target.closest('input, textarea, select, button')) return;
-        if (e.key === ' ' || e.key === 'ArrowRight') { e.preventDefault(); if (this.mode === 'tap') { if (!e.repeat) this.tap(); } else this.go(this.idx + 1, false); }
+        if (e.key === ' ' || e.key === 'ArrowRight') { e.preventDefault(); if (this.mode === 'tap' || Spot.cur) { if (!e.repeat) this.tap(); } else this.go(this.idx + 1, false); }
         else if (e.key === 'Backspace' || e.key === 'ArrowLeft') { e.preventDefault(); this.go(this.idx - 1, false); }
       });
       this.setMode(m === 'pace' || m === 'tap' ? m : 'voice');
