@@ -5974,7 +5974,10 @@
   }
   function finishSpot() {
     const S = Spot.cur, sp = S.spots[S.k];
-    const wr = D.wordReport(Run.frames, Reader.words.length), st = D.spotStats(sp, wr);
+    // which sound belongs to which word is worked out again now the whole try is there: the highlight is only a live guess
+    const script = Reader.words.map(w => w.text), al = D.alignByClass(Run.frames, script);
+    const fl = al && al.last >= script.length - 1 ? D.readingVowels(D.retagFrames(Run.frames, al.ws), script, PRON).frames : Run.frames;
+    const wr = D.wordReport(fl, script.length), st = D.spotStats(sp, wr);
     tvyFreeze(TvY.spot);
     endRun(); session = newSession(); resetSessionViews();
     if (st.r == null && st.p == null) { S.msg = 'Not enough voice was heard to score that try. Read it again a little louder.'; paintSpot(); return; }
@@ -6042,7 +6045,7 @@
     const fmt = (w) => (w ? [why !== 'pitch' ? (w.r != null ? Math.round(w.r) : '–') : null, why !== 'resonance' ? (w.p > 0 ? Math.round(w.p) + ' Hz' : '–') : null].filter(v => v != null).join(' · ') : '–');
     const ARROW = { reached: '✓', better: '↑', worse: '↓', same: '=', on: '✓', none: '' };
     const chips = c.words.map((w, i) => `<li class="rs-w ${w.state}${w.gap1 > 0 ? ' off' : ''}"><b>${escapeHtml(S.texts[sp.a + i])}</b><span>${fmt(w.before)}${S.tries.length ? ` → ${fmt(w.last)} <i aria-hidden="true">${ARROW[w.state]}</i>` : ''}</span></li>`).join('');
-    const showMsg = S.msg || (Run.on ? (S.tries.length ? `Try ${S.tries.length + 1}: read the line, then pause.` : 'Read the line aloud. It scores itself when you reach the end and pause, or press Finish.') : '');
+    const showMsg = S.msg || (Run.on ? (S.tries.length ? `Try ${S.tries.length + 1}: ${Reader.mode === 'tap' ? 'tap as you say each word, and once more after the last.' : 'read the line, then pause.'}` : Reader.mode === 'tap' ? 'Tap as you say each word. One more tap after the last word scores it.' : 'Read the line aloud. It scores itself when you reach the end and pause, or press Finish.') : '');
     box.hidden = false;
     box.innerHTML = `<div class="rs-head"><b>Focus spot${S.spots.length > 1 ? ` ${S.k + 1} of ${S.spots.length}` : ''}</b><span class="muted small">${escapeHtml(spotWhat(sp))}</span></div>
       <div class="rs-body">${S.tries.length ? `<figure class="rs-fig">${spotBars(c)}<figcaption class="small muted">Distance from your goal: R is the reading, then each try. Shorter is better.</figcaption></figure>` : ''}
@@ -6051,9 +6054,10 @@
       <p class="small rs-msg">${escapeHtml(showMsg)}</p>
       ${c.gaps.at(-1) === 0 && S.tries.length ? '' : `<p class="small rs-tip">${escapeHtml(spotTip().hint)} <button type="button" class="linkish" id="rs-reset">Show the steps</button></p>`}
       <figure class="tvy" id="rs-tvy"></figure>
-      <div class="btn-row">${Run.on ? '' : '<button type="button" class="btn sm primary" id="rs-again">Again</button>'}${S.spots.length > 1 ? `<button type="button" class="btn sm" id="rs-next">${S.k + 1 < S.spots.length ? 'Next spot' : 'First spot'}</button>` : ''}<button type="button" class="btn sm ghost" id="rs-done">Done</button></div>`;
+      <div class="btn-row">${Run.on ? (Reader.mode === 'tap' ? `<button type="button" class="btn sm primary" id="rs-tap">${Reader.idx >= Reader.words.length - 1 ? 'Said it: score this try' : 'Next word'}</button>` : '') : '<button type="button" class="btn sm primary" id="rs-again">Again</button>'}${S.spots.length > 1 ? `<button type="button" class="btn sm" id="rs-next">${S.k + 1 < S.spots.length ? 'Next spot' : 'First spot'}</button>` : ''}<button type="button" class="btn sm ghost" id="rs-done">Done</button></div>`;
     tvyAttach(TvY.spot, $('rs-tvy'));
     if ($('rs-reset')) $('rs-reset').onclick = () => { Prep.open(); $('reader-prep').focus({ preventScroll: true }); };
+    if ($('rs-tap')) $('rs-tap').onclick = () => Reader.tap();
     const again = $('rs-again'); if (again) again.onclick = () => { S.msg = ''; beginRun(); paintSpot(); };
     const next = $('rs-next'); if (next) next.onclick = () => { cancelRun(); S.k = (S.k + 1) % S.spots.length; loadSpot(); };
     $('rs-done').onclick = () => { $('reader-close').click(); };
@@ -7749,9 +7753,10 @@
     open: false, mode: 'voice', words: [], cum: [], idx: 0, tracker: new D.NucleusTracker(),
     paceT: 0, paceLast: 0, base: 0, size: 2, current: null, wasPause: false,
     frame(fr) {
-      if (!this.open || this.mode !== 'voice' || !this.words.length || Prep.on) return;
+      if (!this.open || !this.words.length || Prep.on || this.mode === 'tap') return;
       const now = performance.now();
       const hit = this.tracker.push(fr, now);
+      if (this.mode === 'pace') return this.spotEnd();
       if (hit) {
         // a new syllable: move to the word that owns it, never more than one word per syllable
         const n = this.base + this.tracker.count;
@@ -7764,7 +7769,10 @@
       const pause = this.tracker.silentMs > 450;
       if (pause && !this.wasPause && this.tracker.heard > 0) this.resync();
       this.wasPause = pause;
-      // a focus spot scores itself once the last word is reached and the voice stops
+      this.spotEnd();
+    },
+    // a focus spot scores itself once the last word is reached and the voice stops
+    spotEnd() {
       if (Run.on && Spot.cur && this.idx >= this.words.length - 1 && this.tracker.silentMs > 900 && Run.frames.some(f => f.f0 > 0)) finishSpot();
     },
     resync() {
@@ -7777,6 +7785,16 @@
         }
       }
     },
+    // Tap to advance: on to the next word, and one more tap after the last word ends the reading (or scores the focus spot)
+    tap() {
+      if (this.idx < this.words.length - 1) { this.lastAt = performance.now(); return this.go(this.idx + 1, false); }
+      if (!Run.on || this.ending || this.synth || this.tts || performance.now() - (this.lastAt || 0) < 250) return; // a double tap is one tap
+      if (!Spot.cur && !Run.frames.some(f => f.f0 > 0)) return;
+      const run = Run.start; // the last word's sound is still on its way through the analyser
+      this.ending = setTimeout(() => { this.ending = 0; if (Run.on && Run.start === run) finishReading(); }, 350);
+    },
+    // a word itself: the one you're on or the next one moves on, any other jumps there
+    tapWord(i) { if (this.mode === 'tap' && (i === this.idx || i === this.idx + 1)) this.tap(); else this.go(i, false); },
     go(i, fromVoice) {
       i = clamp(i, 0, this.words.length - 1);
       this.idx = i;
@@ -7801,9 +7819,10 @@
           stage.scrollTo({ top: target, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
         }
       }
+      if ($('rs-tap')) $('rs-tap').textContent = this.idx >= els.length - 1 ? 'Said it: score this try' : 'Next word';
       const who = this.synth && this.synth.who || 'demo voice';
       $('rh-hint').textContent = this.synth ? (!this.synth.src ? `Getting the ${RefRead.whoFor(this.current)} ready…` : state.running === 'mic' ? `The ${who} is reading. The microphone hears it from the speakers, so the meters show it; it does not count toward your progress.` : `The ${who} is reading, and the meters are measuring it live. It does not count toward your progress. Reference under Readings shows its pitch and resonance word by word.`)
-        : this.tts ? (state.running === 'mic' ? 'The speech voice is reading. The microphone picks it up, so the meters show it (use speakers, not headphones); it does not count toward your progress.' : 'The speech voice is reading. Start the microphone too if you want the meters to follow it through your speakers.') : this.idx >= els.length - 1 ? 'Last word. Back to start to read it again.' : this.mode === 'tap' ? 'Space or tap the text to move on. Backspace goes back.' : this.mode === 'pace' ? 'The highlight moves at a steady pace. Click any word to jump there.' : state.running === 'mic' ? 'Read aloud. The highlight follows your syllables; click a word if it drifts.' : 'Start the microphone and read aloud.';
+        : this.tts ? (state.running === 'mic' ? 'The speech voice is reading. The microphone picks it up, so the meters show it (use speakers, not headphones); it does not count toward your progress.' : 'The speech voice is reading. Start the microphone too if you want the meters to follow it through your speakers.') : this.idx >= els.length - 1 ? (Run.on && this.mode === 'tap' ? 'Last word. Say it, then tap once more to finish.' : Run.on ? 'Last word. Press Finish when you have read it.' : 'Last word. Back to start to read it again.') : this.mode === 'tap' ? 'Tap the text or press Space as you say each word. Backspace goes back.' : this.mode === 'pace' ? 'The highlight moves at a steady pace. Click any word to jump there.' : state.running === 'mic' ? 'Read aloud. The highlight follows your syllables; click a word if it drifts.' : 'Start the microphone and read aloud.';
     },
     // the single focus line: words left to right, the current one centred and highlighted
     paintTrack() {
@@ -7836,11 +7855,11 @@
           const span = document.createElement('span');
           span.className = 'w'; span.textContent = tok;
           const i = this.words.length;
-          span.addEventListener('click', (e) => { e.stopPropagation(); this.go(i, false); });
+          span.addEventListener('click', (e) => { e.stopPropagation(); this.tapWord(i); });
           p.append(span, ' ');
           const tw = document.createElement('span');
           tw.className = 'tw'; tw.textContent = tok;
-          tw.addEventListener('click', () => this.go(i, false));
+          tw.addEventListener('click', (e) => { e.stopPropagation(); if (this.mode === 'tap') this.tap(); else this.go(i, false); }); // the line slides under your finger, so there a tap is always "next"
           track.append(tw, ' ');
           this.cum.push(syl);
           syl += D.countSyllables(tok);
@@ -8154,12 +8173,13 @@
       }
       $('reader-restart').addEventListener('click', () => this.restart());
       $('reader-pick').addEventListener('change', (e) => { endSpots(); this.pick(e.target.value); if (Run.on) { if (this.current && this.current.id === e.target.value) beginRun(); else cancelRun(); } });
-      for (const k of ['voice', 'pace', 'tap']) $('rmode-' + k).addEventListener('click', () => this.setMode(k));
+      for (const k of ['voice', 'pace', 'tap']) $('rmode-' + k).addEventListener('click', () => { this.setMode(k); $('reader-stage').focus({ preventScroll: true }); if (Spot.cur) paintSpot(); });
       $('reader-wpm').addEventListener('input', (e) => { $('reader-wpm-out').textContent = e.target.value; });
       const size = (d) => { this.size = clamp(this.size + d, 1.2, 3.6); $('reader-text').style.setProperty('--rsize', this.size + 'rem'); };
       $('reader-smaller').addEventListener('click', () => size(-0.25));
       $('reader-bigger').addEventListener('click', () => size(0.25));
-      $('reader-text').addEventListener('click', () => { if (this.mode === 'tap') this.go(this.idx + 1, false); });
+      $('reader-text').addEventListener('click', () => { if (this.mode === 'tap') this.tap(); });
+      $('reader-track').addEventListener('click', () => { if (this.mode === 'tap') this.tap(); });
       $('reader-form').addEventListener('submit', (e) => { e.preventDefault(); this.saveForm(); });
       $('rf-cancel').addEventListener('click', () => {
         this.editing = null;
@@ -8183,7 +8203,7 @@
         if (!this.full && !inPane) return;
         if (e.key === 'Escape') { if (!$('reader-form').hidden) $('rf-cancel').click(); else if (this.full) this.setFull(false); else this.collapse(true); return; }
         if (e.target.closest('input, textarea, select, button')) return;
-        if (e.key === ' ' || e.key === 'ArrowRight') { e.preventDefault(); this.go(this.idx + 1, false); }
+        if (e.key === ' ' || e.key === 'ArrowRight') { e.preventDefault(); if (this.mode === 'tap') { if (!e.repeat) this.tap(); } else this.go(this.idx + 1, false); }
         else if (e.key === 'Backspace' || e.key === 'ArrowLeft') { e.preventDefault(); this.go(this.idx - 1, false); }
       });
       this.setMode(m === 'pace' || m === 'tap' ? m : 'voice');
