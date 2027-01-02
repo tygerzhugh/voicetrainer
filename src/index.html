@@ -164,7 +164,7 @@
       <h2 id="h-readings">Readings</h2>
       <button type="button" class="btn" id="rd-add">Add your own text</button>
     </div>
-    <p class="muted rd-lead">Read a passage aloud; the highlight follows your voice.<button type="button" class="info-btn inline" data-info aria-controls="info-rd-lead" aria-describedby="info-rd-lead" aria-expanded="false" aria-label="How readings work">i</button><span class="info-pop" id="info-rd-lead" role="note" hidden>Pick a passage and read it aloud at your normal pace. The highlight follows your voice. Press <b>Finish</b> at the end to get your result; it is saved to the history for that passage.</span></p>
+    <p class="muted rd-lead">Read a passage aloud; the highlight follows your voice.<button type="button" class="info-btn inline" data-info aria-controls="info-rd-lead" aria-describedby="info-rd-lead" aria-expanded="false" aria-label="How readings work">i</button><span class="info-pop" id="info-rd-lead" role="note" hidden>Pick a passage and read it aloud at your normal pace. With word matching on, the last few seconds of your voice are turned into words on this device and found in the passage; without it, the highlight goes by the rough shape of the sounds and can drift. Press <b>Finish</b> at the end to get your result; it is saved to the history for that passage.</span></p>
     <div id="rd-result" class="rd-result panel" hidden></div>
     <details class="panel rd-prep"><summary>Resonance prep, before you read</summary><div id="rd-prep"></div></details>
     <ul id="rd-library" class="rd-library"></ul>
@@ -260,6 +260,7 @@
         <button type="button" class="btn" id="reader-collapse">Hide pane</button>
         <button type="button" class="btn" id="reader-close">Close</button>
       </div>
+      <p id="reader-match" class="small muted reader-match" aria-live="polite" hidden></p>
     </div>
     <div class="reader-hud" aria-live="off">
       <span>Resonance score <b id="rh-res">--</b></span>
@@ -557,6 +558,7 @@ window.VTDATA = /*DATA*/;
 </script>
 <script>
 /*PASSAGEUI*/
+/*FOLLOW*/
 /*TRANSCRIBE*/
 /*ASR*/
 /*RECORDING*/

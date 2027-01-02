@@ -473,6 +473,7 @@ body.goal-masc .tract-key .ln.goal { background: repeating-linear-gradient(90deg
 
 /* reading practice as a side pane (bottom sheet on narrow screens); .full restores full screen */
 .reader:not(.full) { left: auto; width: var(--rpane); border-left: 1px solid var(--line); box-shadow: -6px 0 24px rgb(0 0 0 / 0.08); padding-inline: 14px; }
+.reader-match { flex: 1 1 100%; margin: 0; } .reader-match .btn { margin-right: 6px; }
 .reader:not(.full) .reader-bar { gap: 8px 10px; }
 .reader:not(.full) .reader-h { font-size: 1.05rem; flex-basis: 100%; }
 .reader:not(.full) .reader-actions .btn, .reader:not(.full) .seg button { font-size: 0.82rem; padding: 5px 9px; }

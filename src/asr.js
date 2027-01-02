@@ -37,7 +37,8 @@
     const parts = index.files.filter(f => /^model/.test(f.name)).map(f => blobs[f.name]);
     const load = { wasm: await blobs['ort-wasm.bin'].arrayBuffer(), model: await new Blob(parts).arrayBuffer(), names: await blobs['tokens.txt'].text() };
     tell(null);
-    return (await inWorker(load)) || inPage(load);
+    const w = await inWorker(load); worker = !!w;
+    return w || inPage(load);
   }
   // null when this browser won't start the worker at all; then the page does the work itself, more jerkily
   function inWorker(load) {
@@ -56,12 +57,20 @@
       };
     });
   }
+  let worker = false; // false when the model runs in the page itself, which is too jerky to use live
   async function inPage(load) { const m = await import(new URL(HERE + 'worker.js', location.href).href); await m.load(load); return { run: m.run }; }
 
   // x: Float32Array at 16 kHz. onLoad(share, or null while starting up), onRun(share). Resolves to [{ text, a, b, sure }]
+  let last = Promise.resolve(); // one at a time: the reader listens live while a recording may still be running
   async function transcribe(x, onLoad, onRun) {
-    if (!engine) { engine = start(onLoad); engine.catch(() => { engine = null; }); }
-    return (await engine).run(x, onRun);
+    const e = await warm(onLoad), turn = last.then(() => e.run(x, onRun));
+    last = turn.catch(() => {});
+    return turn;
   }
-  window.VTAsr = { state, transcribe };
+  // fetch the model if need be and get it ready
+  function warm(onLoad) {
+    if (!engine) { engine = start(onLoad); engine.catch(() => { engine = null; }); }
+    return engine;
+  }
+  window.VTAsr = { state, transcribe, warm, inWorker: () => worker };
 })();

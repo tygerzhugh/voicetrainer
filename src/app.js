@@ -7749,41 +7749,81 @@
     all() { return [...this.user, ...BUILTIN_TEXTS]; },
   };
 
+  // Follow my voice (follow.js). With the speech model in this browser (the one behind Your recordings), the last few seconds
+  // are turned into words about once a second and found in the passage, and the highlight moves on from there at your own
+  // pace. Without it, the highlight goes by the rough shape of the sounds. Either way the sound stays on this device.
+  const LOOK_S = 4, LOOK_GAP_MS = 350;
+  const Follow = {
+    rough: null, pace: null, norm: [], model: 'off', mb: 0, busy: false, next: 0, heardAt: 0, run: 0,
+    set(words) { this.norm = words.map(D.normWord); this.rough = new window.VTFollow.VoiceFollower(words); this.pace = new window.VTFollow.PaceFollower(words); this.sure = false; this.run++; },
+    to(i) { if (!this.rough) return; this.rough.reset(i); this.pace.reset(i); this.sure = false; this.from = performance.now(); this.run++; },
+    push(fr, now) {
+      const a = this.rough.push(fr, now), b = this.pace.push(fr, now);
+      if (fr.kind === 'voiced') this.heardAt = now;
+      if (this.model === 'ready' && !this.busy && now >= this.next && now - this.heardAt < 1200) this.look(now);
+      return this.sure ? b : a;
+    },
+    async look(now) {
+      if (!(Tap.n > 0) || state.running !== 'mic') return;
+      const fs = Tap.ring.fs, run = this.run, z = Tap.ring.total, x = Tap.ring.slice(z - Math.min(LOOK_S, (now - this.from) / 1000 + 0.3) * fs, z);
+      if (x.length < fs) return;
+      this.busy = true;
+      try {
+        const t0 = now - x.length / fs * 1000, heard = await window.VTAsr.transcribe(D.resample(x, fs, 16000), () => {}, () => {});
+        const hit = run === this.run && window.VTFollow.locate(this.norm, heard.map(w => ({ text: w.text, a: t0 + w.a * 1000 })), this.sure ? this.pace.idx : this.rough.idx);
+        if (hit) { this.pace.anchor(hit.i, hit.a); this.sure = true; }
+      } catch (e) { this.model = 'off'; this.paint(); }
+      // at most about half of one processor core, whatever the device
+      const end = performance.now(); this.busy = false; this.next = end + Math.max(LOOK_GAP_MS, end - now);
+    },
+    // is the model here? (asked when the reader opens)
+    async check() {
+      if (this.model === 'ready' || this.model === 'load') return;
+      const st = await window.VTAsr.state(); this.mb = st.mb;
+      if (st.state === 'ready') return this.load();
+      this.model = st.state === 'get' ? 'get' : 'off'; this.paint();
+    },
+    async load() {
+      this.model = 'load'; this.share = this.mb ? 0 : null; this.paint();
+      try {
+        await window.VTAsr.warm((p) => { this.share = p; this.paint(); });
+        this.model = window.VTAsr.inWorker() ? 'ready' : 'off';
+      } catch (e) { this.model = 'get'; this.failed = true; }
+      this.paint();
+    },
+    paint() {
+      const box = $('reader-match'); if (!box) return;
+      const on = Reader.mode === 'voice' && !Spot.cur && (this.model === 'get' || this.model === 'load');
+      box.hidden = !on; if (!on) return;
+      if (this.model === 'load') { box.textContent = this.share == null ? 'Getting word matching ready…' : `Downloading word matching: ${Math.round(100 * this.share)}%. You can read meanwhile.`; return; }
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'btn sm'; b.textContent = `Get word matching (${this.mb} MB, once)`;
+      b.onclick = () => { this.failed = false; this.load(); };
+      box.replaceChildren(b, ' ', this.failed ? "The download didn't finish. It picks up where it stopped." : 'Without it the highlight guesses from the sound and can drift. Your voice stays on this device either way.');
+    },
+  };
+
   const Reader = {
-    open: false, mode: 'voice', words: [], cum: [], idx: 0, tracker: new D.NucleusTracker(),
-    paceT: 0, paceLast: 0, base: 0, size: 2, current: null, wasPause: false,
+    open: false, mode: 'voice', words: [], idx: 0, tracker: new D.NucleusTracker(),
+    paceT: 0, paceLast: 0, size: 2, current: null, backs: 0,
     frame(fr) {
       if (!this.open || !this.words.length || Prep.on || this.mode === 'tap') return;
       const now = performance.now();
-      const hit = this.tracker.push(fr, now);
-      if (this.mode === 'pace') return this.spotEnd();
-      if (hit) {
-        // a new syllable: move to the word that owns it, never more than one word per syllable
-        const n = this.base + this.tracker.count;
-        let i = this.idx;
-        while (i + 1 < this.words.length && this.cum[i + 1] < n && i < this.idx + 1) i++;
-        if (i !== this.idx) this.go(i, true);
+      this.tracker.push(fr, now);
+      if (this.mode === 'voice') {
+        const i = Follow.push(fr, now);
+        this.backs = i === this.idx - 1 ? this.backs + 1 : 0; // one word back is usually a wobble, so it waits a moment
+        if (i !== this.idx && (i !== this.idx - 1 || this.backs > 24)) this.go(i, true);
       }
-      // a pause: snap to the start of the next sentence or clause if we are close to it
-      // (only after some speech since the last snap, so silence before you start never moves it)
-      const pause = this.tracker.silentMs > 450;
-      if (pause && !this.wasPause && this.tracker.heard > 0) this.resync();
-      this.wasPause = pause;
       this.spotEnd();
     },
-    // a focus spot scores itself once the last word is reached and the voice stops
+    // a focus spot scores itself once the last word is reached and the voice stops, or after a longer stop once most of it
+    // has been said (the highlight is a guess, so it never gets to keep you waiting)
     spotEnd() {
-      if (Run.on && Spot.cur && this.idx >= this.words.length - 1 && this.tracker.silentMs > 900 && Run.frames.some(f => f.f0 > 0)) finishSpot();
-    },
-    resync() {
-      const w = this.words;
-      for (let d = 0; d <= 3; d++) {
-        for (const j of [this.idx + d, this.idx - d]) {
-          if (j >= 0 && j < w.length - 1 && /[.!?;:,]$/.test(w[j].text) && j >= this.idx - 2) {
-            this.go(j + 1, false); return;
-          }
-        }
-      }
+      if (!Run.on || !Spot.cur) return;
+      const quiet = this.tracker.silentMs, voiced = Run.frames.reduce((n, f) => n + (f.f0 > 0 ? 1 : 0), 0);
+      if (!voiced || quiet < 900) return;
+      const syl = this.words.reduce((n, w) => n + D.countSyllables(w.text), 0);
+      if (this.idx >= this.words.length - 1 || (quiet > 1800 && voiced > 4 * syl)) finishSpot();
     },
     // Tap to advance: on to the next word, and one more tap after the last word ends the reading (or scores the focus spot)
     tap() {
@@ -7799,7 +7839,7 @@
       i = clamp(i, 0, this.words.length - 1);
       this.idx = i;
       if (Run.on) Run.maxIdx = Math.max(Run.maxIdx, i);
-      if (!fromVoice) { this.base = this.cum[i] - this.tracker.count; this.tracker.mark(); }
+      if (!fromVoice) Follow.to(i);
       this.paint();
     },
     paint() {
@@ -7822,7 +7862,7 @@
       if ($('rs-tap')) $('rs-tap').textContent = this.idx >= els.length - 1 ? 'Said it: score this try' : 'Next word';
       const who = this.synth && this.synth.who || 'demo voice';
       $('rh-hint').textContent = this.synth ? (!this.synth.src ? `Getting the ${RefRead.whoFor(this.current)} ready…` : state.running === 'mic' ? `The ${who} is reading. The microphone hears it from the speakers, so the meters show it; it does not count toward your progress.` : `The ${who} is reading, and the meters are measuring it live. It does not count toward your progress. Reference under Readings shows its pitch and resonance word by word.`)
-        : this.tts ? (state.running === 'mic' ? 'The speech voice is reading. The microphone picks it up, so the meters show it (use speakers, not headphones); it does not count toward your progress.' : 'The speech voice is reading. Start the microphone too if you want the meters to follow it through your speakers.') : this.idx >= els.length - 1 ? (Run.on && this.mode === 'tap' ? 'Last word. Say it, then tap once more to finish.' : Run.on ? 'Last word. Press Finish when you have read it.' : 'Last word. Back to start to read it again.') : this.mode === 'tap' ? 'Tap the text or press Space as you say each word. Backspace goes back.' : this.mode === 'pace' ? 'The highlight moves at a steady pace. Click any word to jump there.' : state.running === 'mic' ? 'Read aloud. The highlight follows your syllables; click a word if it drifts.' : 'Start the microphone and read aloud.';
+        : this.tts ? (state.running === 'mic' ? 'The speech voice is reading. The microphone picks it up, so the meters show it (use speakers, not headphones); it does not count toward your progress.' : 'The speech voice is reading. Start the microphone too if you want the meters to follow it through your speakers.') : this.idx >= els.length - 1 ? (Run.on && this.mode === 'tap' ? 'Last word. Say it, then tap once more to finish.' : Run.on ? 'Last word. Press Finish when you have read it.' : 'Last word. Back to start to read it again.') : this.mode === 'tap' ? 'Tap the text or press Space as you say each word. Backspace goes back.' : this.mode === 'pace' ? 'The highlight moves at a steady pace. Click any word to jump there.' : state.running === 'mic' ? 'Read aloud. The highlight follows your voice; click a word if it drifts.' : 'Start the microphone and read aloud.';
     },
     // the single focus line: words left to right, the current one centred and highlighted
     paintTrack() {
@@ -7847,8 +7887,7 @@
       this.current = text;
       const box = $('reader-text'), track = $('track-inner');
       box.innerHTML = ''; track.innerHTML = '';
-      this.words = []; this.cum = [];
-      let syl = 0;
+      this.words = [];
       for (const para of text.body.split(/\n\s*\n/)) {
         const p = document.createElement('p');
         for (const tok of para.trim().split(/\s+/).filter(Boolean)) {
@@ -7861,13 +7900,11 @@
           tw.className = 'tw'; tw.textContent = tok;
           tw.addEventListener('click', (e) => { e.stopPropagation(); if (this.mode === 'tap') this.tap(); else this.go(i, false); }); // the line slides under your finger, so there a tap is always "next"
           track.append(tw, ' ');
-          this.cum.push(syl);
-          syl += D.countSyllables(tok);
           this.words.push({ text: tok, el: span, tw });
         }
         box.appendChild(p);
       }
-      this.cum.push(syl);
+      Follow.set(this.words.map(w => w.text));
       this.restart();
     },
     // read the passage aloud with the browser's own speech voice, one sentence per utterance
@@ -8013,7 +8050,7 @@
       try { window.speechSynthesis.cancel(); } catch (e) {}
       this.setListenButton(false);
       if (finished) this.go(this.words.length - 1, false);
-      this.tracker.reset(); this.base = this.cum[this.idx] || 0;
+      this.tracker.reset(); Follow.to(this.idx);
       this.paint();
     },
     setListenButton(on) {
@@ -8022,7 +8059,7 @@
       b.textContent = on ? 'Stop reading' : 'Hear it read';
       b.setAttribute('aria-pressed', String(on));
     },
-    restart() { this.stopListen(); this.tracker.reset(); this.base = 0; this.idx = 0; this.paceLast = performance.now(); this.paceT = 0; $('reader-stage').scrollTop = 0; this.paint(); },
+    restart() { this.stopListen(); this.tracker.reset(); this.idx = 0; Follow.to(0); this.paceLast = performance.now(); this.paceT = 0; $('reader-stage').scrollTop = 0; this.paint(); },
     tick() {
       if (!this.open) return;
       requestAnimationFrame(() => this.tick());
@@ -8039,7 +8076,7 @@
       this.mode = m;
       for (const k of ['voice', 'pace', 'tap']) $('rmode-' + k).setAttribute('aria-checked', String(k === m));
       $('reader-wpm-wrap').hidden = m !== 'pace';
-      this.tracker.reset(); this.base = this.cum[this.idx] || 0; this.paceT = 0;
+      this.tracker.reset(); Follow.to(this.idx); this.paceT = 0; Follow.paint();
       try { localStorage.setItem('voicetrainer.readmode', m); } catch (e) {}
       this.paint();
     },
@@ -8128,7 +8165,7 @@
     collapse(on) { this.collapsed = on; this.layout(); if (on) $('reader-tab').focus(); else { requestAnimationFrame(() => this.paintTrack()); $('reader-collapse').focus(); } },
     show() {
       if (this.open) { if (this.collapsed) this.collapse(false); return; }
-      this.open = true; this.collapsed = false;
+      this.open = true; this.collapsed = false; Follow.check();
       if (sheetUi()) this.full = false; // on a phone it opens as the compact panel; Full screen is one tap away
       this.layout();
       let id = BUILTIN_TEXTS[0].id;
